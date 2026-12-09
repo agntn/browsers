@@ -21,8 +21,8 @@ catalog:
 # One version per name for the library and docs/, which reads the library from ../src.
 catalogs:
   deps:
-    "@agntn/credentials": 0.0.2
-    "@agntn/tools": 0.3.1
+    "@agntn/credentials": 0.1.2
+    "@agntn/tools": 0.4.2
     "@modelcontextprotocol/server": 2.4.0
     "@vueuse/core": 15.0.0
     docus: 5.15.1
@@ -32,7 +32,7 @@ catalogs:
     strip-ansi: 7.2.0
     ufo: 1.6.4
   dev:
-    "@agntn/ox": 0.1.0
+    "@agntn/ox": 0.2.0
     "@earendil-works/pi-coding-agent": 1.7.0
     "@earendil-works/pi-tui": 1.7.0
     "@iconify-json/lucide": 1.2.161

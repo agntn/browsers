@@ -25,5 +25,5 @@
     "typescript": "catalog:docs",
     "wrangler": "catalog:dev"
   },
-  "packageManager": "pnpm@12.18.0"
+  "packageManager": "pnpm@12.29.0"
 }

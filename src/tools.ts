@@ -130,7 +130,8 @@ export const sessionTool = defineTool({
     description: "Create a cloud browser session.",
     short: { ...shortProvider, region: "r" },
   },
-  execute: async (input, { signal }) => (await loadOperations(signal)).browserSession(input),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).browserSession(input, { signal }),
 });
 
 export const releaseTool = defineTool({
@@ -157,7 +158,8 @@ export const releaseTool = defineTool({
     plain: ["sessionId"],
     short: shortProvider,
   },
-  execute: async (input, { signal }) => (await loadOperations(signal)).releaseBrowserSession(input),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).releaseBrowserSession(input, { signal }),
 });
 
 export const providersTool = defineTool({
@@ -224,7 +226,8 @@ export const screenshotTool = defineTool({
     positional: ["url"],
     short: { ...shortProvider, path: "o", format: "f", selector: "s" },
   },
-  execute: async (input, { signal }) => (await loadOperations(signal)).browserScreenshot(input),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).browserScreenshot(input, { signal }),
 });
 
 export const extractTool = defineTool({
@@ -326,7 +329,8 @@ export const pdfTool = defineTool({
     { additionalProperties: false },
   ),
   cli: { positional: ["url"], short: { ...shortProvider, path: "o" } },
-  execute: async (input, { signal }) => (await loadOperations(signal)).browserPdf(input),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).browserPdf(input, { signal }),
 });
 
 export const linksTool = defineTool({

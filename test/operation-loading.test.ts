@@ -29,11 +29,12 @@ it("runs only the uncancelled write after a shared first import", async () => {
     invokeTool(pdfTool, { ...page, path: "page.pdf" }, context),
     invokeTool(webmcpCallTool, { ...page, tool: "submit" }, context),
   ]);
-  const live = invokeTool(sessionTool, { region: "eu-west-1" });
+  const signal = new AbortController().signal;
+  const live = invokeTool(sessionTool, { region: "eu-west-1" }, { signal });
 
   await expect(live).resolves.toEqual({ text: "opened" });
   for (const result of await cancelled) {
     expect(result).toEqual({ status: "rejected", reason });
   }
-  expect(write).toHaveBeenCalledExactlyOnceWith({ region: "eu-west-1" });
+  expect(write).toHaveBeenCalledExactlyOnceWith({ region: "eu-west-1" }, { signal });
 });

@@ -34,6 +34,14 @@ import {
 
 export type { ProviderCapabilities } from "./core/types.ts";
 
+/**
+ * Check after provider setup. Aborting session creation in flight can lose the ID needed for release.
+ * @param options - The caller's cancellation signal.
+ */
+function beforeWrite(options?: Readonly<AbortOptions>): void {
+  options?.signal?.throwIfAborted();
+}
+
 /** An image shown to the model, as base64 with its MIME type. */
 export interface ImageContent {
   type: "image";
@@ -286,12 +294,15 @@ export async function browserScrape(
  * Creates one browser session without returning its connection credentials.
  *
  * @param params - Session creation arguments.
+ * @param options - Cancellation before the provider starts a session.
  * @returns {Promise<ToolResult<BrowserSessionDetails>>} Public session identity without connection credentials.
  */
 export async function browserSession(
   params: Readonly<BrowserSessionParams>,
+  options?: Readonly<AbortOptions>,
 ): Promise<ToolResult<BrowserSessionDetails>> {
   const { name, provider } = await createCapableProvider(params.provider, undefined, "sessions");
+  beforeWrite(options);
   const session = await provider.createSession({ region: params.region });
   return {
     content: content(`[provider=${name}] Session created: ${sanitizeField(session.id)}`),
@@ -305,12 +316,15 @@ export async function browserSession(
  * Releases one browser session.
  *
  * @param params - Session release arguments.
+ * @param options - Cancellation before the provider releases the session.
  * @returns {Promise<ToolResult<{ released: boolean }>>} Release confirmation.
  */
 export async function releaseBrowserSession(
   params: Readonly<BrowserReleaseParams>,
+  options?: Readonly<AbortOptions>,
 ): Promise<ToolResult<{ released: boolean }>> {
   const { name, provider } = await createProvider(params.provider);
+  beforeWrite(options);
   await provider.releaseSession(params.sessionId);
   return {
     content: content(`[provider=${name}] Session ${sanitizeField(params.sessionId)} released.`),
@@ -415,10 +429,12 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
  * comes back.
  *
  * @param params - Screenshot arguments.
+ * @param options - Cancellation before capture.
  * @returns {Promise<ToolResult<BrowserScreenshotDetails>>} The image or the saved file, with metadata.
  */
 export async function browserScreenshot(
   params: Readonly<BrowserScreenshotParams>,
+  options?: Readonly<AbortOptions>,
 ): Promise<ToolResult<BrowserScreenshotDetails>> {
   if (params.selector !== undefined && params.fullPage === true) {
     throw new InvalidInputError("Pass selector or fullPage, not both.");
@@ -427,6 +443,7 @@ export async function browserScreenshot(
     selector: params.selector,
     waitFor: params.waitFor,
   });
+  beforeWrite(options);
   const result = await screenshotWithSessionWhenNeeded(provider, {
     url: params.url,
     fullPage: params.selector === undefined ? (params.fullPage ?? true) : params.fullPage,
@@ -645,12 +662,15 @@ const PDF_SIGNATURE = Buffer.from("%PDF-");
  * to the model inline.
  *
  * @param params - PDF arguments.
+ * @param options - Cancellation before PDF generation.
  * @returns {Promise<ToolResult<BrowserPdfDetails>>} The saved file with its size.
  */
 export async function browserPdf(
   params: Readonly<BrowserPdfParams>,
+  options?: Readonly<AbortOptions>,
 ): Promise<ToolResult<BrowserPdfDetails>> {
   const { name, provider } = await createProvider(params.provider, params.browser, "pdf");
+  beforeWrite(options);
   const result = await provider.pdf(params.url);
   const { data, bytes } = decodeProviderFile(result.data, name, "PDF", "PDF data");
   if (!bytes.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
@@ -1061,6 +1081,7 @@ export async function browserWebMcpCall(
   const maxChars = resolveMaxChars(params.maxChars);
   const input = webmcpInput(params.input);
   const { name, provider } = await createProvider(params.provider, params.browser, "webmcpCall");
+  beforeWrite(options);
   const result = await provider.webmcpCall(params.url, {
     tool: params.tool,
     input,

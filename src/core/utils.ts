@@ -1,9 +1,9 @@
 import type { HTTPError } from "./errors.ts";
 import { EmptyUrlError, InvalidInputError, UnsupportedOperationError } from "./errors.ts";
 import type {
+  AbortOptions,
   BrowserProvider,
   CloudflareBrowser,
-  CreateSessionOptions,
   ScrapeOptions,
   ScrapeResult,
   ScreenshotOptions,
@@ -227,13 +227,13 @@ function assertScreenshotOptions(
  *
  * @param {BrowserProvider} provider Resolved provider.
  * @param {ScreenshotOptions} options Screenshot options, including the page URL.
- * @param {CreateSessionOptions} [sessionOptions] Options for the temporary session.
+ * @param {AbortOptions} [cancellation] Wait for the session ID so even a cancelled shot can release it.
  * @returns {Promise<ScreenshotResult>} Screenshot result.
  */
 export async function screenshotWithSessionWhenNeeded(
   provider: Readonly<BrowserProvider>,
   options: ScreenshotOptions,
-  sessionOptions?: CreateSessionOptions,
+  cancellation?: Readonly<AbortOptions>,
 ): Promise<ScreenshotResult> {
   assertScreenshotOptions(provider, options);
   const capabilities = provider.capabilities();
@@ -241,10 +241,13 @@ export async function screenshotWithSessionWhenNeeded(
     return provider.screenshot(options);
   }
 
-  const session = await provider.createSession(sessionOptions);
+  const signal = cancellation?.signal;
+  const session = await provider.createSession();
   try {
+    signal?.throwIfAborted();
     if (capabilities.navigate && options.url) {
       await provider.navigate(options.url, session).catch(() => undefined);
+      signal?.throwIfAborted();
     }
     return await provider.screenshot(options, session);
   } finally {

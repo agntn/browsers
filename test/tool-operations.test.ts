@@ -213,6 +213,24 @@ describe("browser tool operations", () => {
     expect(JSON.stringify(result)).not.toContain("token=secret");
   });
 
+  it.each(["succeeds", "fails"])(
+    "keeps the abort reason when releasing a late session %s",
+    async (release) => {
+      vi.stubEnv("TOOLTEST_API_KEY", "test");
+      const controller = new AbortController();
+      const reason = new Error("stop");
+      createSession.mockImplementationOnce(async () => {
+        controller.abort(reason);
+        return { id: "late", provider: "tooltest", createdAt: 0 };
+      });
+      if (release === "fails") releaseSession.mockRejectedValueOnce(new Error("release failed"));
+
+      const call = browserSession({ provider: "tooltest" }, { signal: controller.signal });
+      await expect(call).rejects.toBe(reason);
+      expect(releaseSession).toHaveBeenCalledExactlyOnceWith("late");
+    },
+  );
+
   it("releases sessions through the same executor used by every surface", async () => {
     process.env.TOOLTEST_API_KEY = "test";
 
@@ -554,6 +572,26 @@ describe("browser tool operations", () => {
     expect(result.details).toMatchObject({ mimeType: "image/png", saved: false });
   });
 
+  it("closes a temporary session that opens too late for the screenshot", async () => {
+    vi.stubEnv("TOOLTEST_API_KEY", "test");
+    statelessScreenshot = false;
+    const controller = new AbortController();
+    const reason = new Error("stop");
+    createSession.mockImplementationOnce(async () => {
+      controller.abort(reason);
+      return { id: "temporary", provider: "tooltest", createdAt: 0 };
+    });
+    screenshot.mockResolvedValue({ data: PNG_BYTES.toString("base64"), mimeType: "image/png" });
+
+    const call = browserScreenshot(
+      { provider: "tooltest", url: "https://example.test" },
+      { signal: controller.signal },
+    );
+    await expect(call).rejects.toBe(reason);
+    expect(screenshot).not.toHaveBeenCalled();
+    expect(releaseSession).toHaveBeenCalledExactlyOnceWith("temporary");
+  });
+
   it("releases the temporary screenshot session when the capture fails", async () => {
     process.env.TOOLTEST_API_KEY = "test";
     statelessScreenshot = false;
@@ -625,6 +663,44 @@ describe("browser tool operations", () => {
     ).rejects.toThrow("Pass selector or fullPage, not both.");
     expect(screenshot).not.toHaveBeenCalled();
   });
+
+  it.each([
+    {
+      file: "page.png",
+      call: browserScreenshot,
+      render: screenshot,
+      bytes: PNG_BYTES,
+      mimeType: "image/png",
+    },
+    {
+      file: "page.pdf",
+      call: browserPdf,
+      render: pdf,
+      bytes: PDF_BYTES,
+      mimeType: "application/pdf",
+    },
+  ])(
+    "does not save $file when cancelled during rendering",
+    async ({ file, call, render, bytes, mimeType }) => {
+      vi.stubEnv("TOOLTEST_API_KEY", "test");
+      const controller = new AbortController();
+      const reason = new Error("stop");
+      render.mockImplementationOnce(async () => {
+        controller.abort(reason);
+        return { data: bytes.toString("base64"), mimeType };
+      });
+      const directory = await mkdtemp(join(tmpdir(), "browsers-cancel-"));
+      const path = join(directory, "nested", file);
+
+      try {
+        const params = { provider: "tooltest", url: "https://example.test", path };
+        await expect(call(params, { signal: controller.signal })).rejects.toBe(reason);
+        await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("writes the screenshot to path instead of returning it", async () => {
     process.env.TOOLTEST_API_KEY = "test";

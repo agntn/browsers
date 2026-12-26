@@ -35,7 +35,7 @@ import {
 export type { ProviderCapabilities } from "./core/types.ts";
 
 /**
- * Check after provider setup. Aborting session creation in flight can lose the ID needed for release.
+ * Recheck after each wait, before the next write.
  * @param options - The caller's cancellation signal.
  */
 function beforeWrite(options?: Readonly<AbortOptions>): void {
@@ -294,7 +294,7 @@ export async function browserScrape(
  * Creates one browser session without returning its connection credentials.
  *
  * @param params - Session creation arguments.
- * @param options - Cancellation before the provider starts a session.
+ * @param options - A session that opens after cancellation goes straight back to the provider.
  * @returns {Promise<ToolResult<BrowserSessionDetails>>} Public session identity without connection credentials.
  */
 export async function browserSession(
@@ -304,6 +304,11 @@ export async function browserSession(
   const { name, provider } = await createCapableProvider(params.provider, undefined, "sessions");
   beforeWrite(options);
   const session = await provider.createSession({ region: params.region });
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    await provider.releaseSession(session.id).catch(() => undefined);
+    signal.throwIfAborted();
+  }
   return {
     content: content(`[provider=${name}] Session created: ${sanitizeField(session.id)}`),
     details: {
@@ -429,7 +434,7 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
  * comes back.
  *
  * @param params - Screenshot arguments.
- * @param options - Cancellation before capture.
+ * @param options - Cancellation before capture or while waiting for the image.
  * @returns {Promise<ToolResult<BrowserScreenshotDetails>>} The image or the saved file, with metadata.
  */
 export async function browserScreenshot(
@@ -444,13 +449,18 @@ export async function browserScreenshot(
     waitFor: params.waitFor,
   });
   beforeWrite(options);
-  const result = await screenshotWithSessionWhenNeeded(provider, {
-    url: params.url,
-    fullPage: params.selector === undefined ? (params.fullPage ?? true) : params.fullPage,
-    selector: params.selector,
-    waitFor: params.waitFor,
-    format: screenshotFormat(params.format),
-  });
+  const result = await screenshotWithSessionWhenNeeded(
+    provider,
+    {
+      url: params.url,
+      fullPage: params.selector === undefined ? (params.fullPage ?? true) : params.fullPage,
+      selector: params.selector,
+      waitFor: params.waitFor,
+      format: screenshotFormat(params.format),
+    },
+    options,
+  );
+  beforeWrite(options);
   const image = screenshotImage(result, name);
   const mode = provider.capabilities().statelessScreenshot ? "Stateless screenshot" : "Screenshot";
   const summary = `[provider=${name}] ${mode} of ${sanitizeField(params.url)}: ${image.mimeType}, ${image.bytes.length} bytes`;
@@ -462,7 +472,7 @@ export async function browserScreenshot(
   };
 
   if (params.path !== undefined) {
-    const path = await writeNewFile(params.path, image.data);
+    const path = await writeNewFile(params.path, image.data, options);
     return {
       content: content(`${summary}, saved to ${sanitizeField(path)}.`),
       details: { ...details, saved: true, path },
@@ -546,11 +556,17 @@ function decodeProviderFile(
  *
  * @param file - Path as the caller gave it, relative to the working directory.
  * @param data - File contents as base64.
+ * @param options - Cancellation up to the start of the write.
  * @returns {Promise<string>} The absolute path written.
  */
-async function writeNewFile(file: string, data: string): Promise<string> {
+async function writeNewFile(
+  file: string,
+  data: string,
+  options?: Readonly<AbortOptions>,
+): Promise<string> {
   const path = resolve(file);
   await mkdir(dirname(path), { recursive: true });
+  beforeWrite(options);
   await writeFile(path, data, { encoding: "base64", flag: "wx" });
   return path;
 }
@@ -662,7 +678,7 @@ const PDF_SIGNATURE = Buffer.from("%PDF-");
  * to the model inline.
  *
  * @param params - PDF arguments.
- * @param options - Cancellation before PDF generation.
+ * @param options - Cancellation before rendering or while waiting for the PDF.
  * @returns {Promise<ToolResult<BrowserPdfDetails>>} The saved file with its size.
  */
 export async function browserPdf(
@@ -672,11 +688,12 @@ export async function browserPdf(
   const { name, provider } = await createProvider(params.provider, params.browser, "pdf");
   beforeWrite(options);
   const result = await provider.pdf(params.url);
+  beforeWrite(options);
   const { data, bytes } = decodeProviderFile(result.data, name, "PDF", "PDF data");
   if (!bytes.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
     throw new BrowserError(`${name} returned a PDF that does not start with %PDF-`);
   }
-  const path = await writeNewFile(params.path, data);
+  const path = await writeNewFile(params.path, data, options);
   return {
     content: content(
       `[provider=${name}] PDF of ${sanitizeField(params.url)}: ${bytes.length} bytes, saved to ${sanitizeField(path)}.`,

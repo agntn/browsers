@@ -262,7 +262,8 @@ pnpm install      # docs/ too: one workspace, one lockfile
 pnpm lint         # builds first, then vp lint and vp fmt --check
 pnpm lint:fix
 pnpm typecheck    # tsc, the build config, a build, then the extensions
-pnpm test:run
+pnpm test         # one run, then the shell is yours again
+pnpm test:watch   # rerun on edits
 pnpm build        # obuild
 ```
 

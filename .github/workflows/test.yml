@@ -30,7 +30,8 @@ jobs:
         run: pnpm build
 
       - name: Test
-        run: pnpm test:run
+        timeout-minutes: 5
+        run: pnpm test
 
       - name: MCP smoke
         run: node test/eval-mcp.mjs

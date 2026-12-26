@@ -12,6 +12,7 @@ import {
   type ToolDefinition,
   Type,
 } from "@agntn/tools";
+import { lazy } from "./core/lazy.ts";
 import {
   browserProviderNames,
   browserToolDescriptions,
@@ -23,22 +24,7 @@ import {
   MAX_SEARCH_RESULTS,
 } from "./tool-contract.ts";
 
-type ToolOperations = typeof import("./tool-operations.ts");
-
-let operations: Promise<ToolOperations> | undefined;
-
-/**
- * Loads the executors once. A failed load isn't cached, so a broken `dist` doesn't stick.
- *
- * @returns {Promise<ToolOperations>} The executors.
- */
-export function loadOperations(): Promise<ToolOperations> {
-  operations ??= import("./tool-operations.ts").catch((error: unknown) => {
-    operations = undefined;
-    throw error;
-  });
-  return operations;
-}
+export const loadOperations = lazy(() => import("./tool-operations.ts"));
 
 /**
  * The `provider` argument of a tool that only some providers implement.
@@ -115,7 +101,8 @@ export const scrapeTool = defineTool({
     positional: ["url"],
     short: shortProvider,
   },
-  execute: async (input, { signal }) => (await loadOperations()).browserScrape(input, { signal }),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).browserScrape(input, { signal }),
 });
 
 export const sessionTool = defineTool({
@@ -143,7 +130,7 @@ export const sessionTool = defineTool({
     description: "Create a cloud browser session.",
     short: { ...shortProvider, region: "r" },
   },
-  execute: async (input) => (await loadOperations()).browserSession(input),
+  execute: async (input, { signal }) => (await loadOperations(signal)).browserSession(input),
 });
 
 export const releaseTool = defineTool({
@@ -170,7 +157,7 @@ export const releaseTool = defineTool({
     plain: ["sessionId"],
     short: shortProvider,
   },
-  execute: async (input) => (await loadOperations()).releaseBrowserSession(input),
+  execute: async (input, { signal }) => (await loadOperations(signal)).releaseBrowserSession(input),
 });
 
 export const providersTool = defineTool({
@@ -183,7 +170,7 @@ export const providersTool = defineTool({
   openWorld: false,
   input: Type.Object({}, { additionalProperties: false }),
   cli: { description: "List browser providers and which ones are configured." },
-  execute: async () => (await loadOperations()).listBrowserProviders(),
+  execute: async (_, { signal }) => (await loadOperations(signal)).listBrowserProviders(),
 });
 
 export const screenshotTool = defineTool({
@@ -237,7 +224,7 @@ export const screenshotTool = defineTool({
     positional: ["url"],
     short: { ...shortProvider, path: "o", format: "f", selector: "s" },
   },
-  execute: async (input) => (await loadOperations()).browserScreenshot(input),
+  execute: async (input, { signal }) => (await loadOperations(signal)).browserScreenshot(input),
 });
 
 export const extractTool = defineTool({
@@ -270,7 +257,8 @@ export const extractTool = defineTool({
     { additionalProperties: false },
   ),
   cli: { positional: ["url"], short: shortProvider },
-  execute: async (input, { signal }) => (await loadOperations()).browserExtract(input, { signal }),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).browserExtract(input, { signal }),
 });
 
 export const crawlTool = defineTool({
@@ -309,7 +297,8 @@ export const crawlTool = defineTool({
     { additionalProperties: false },
   ),
   cli: { positional: ["url"], short: shortProvider },
-  execute: async (input, { signal }) => (await loadOperations()).browserCrawl(input, { signal }),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).browserCrawl(input, { signal }),
 });
 
 export const pdfTool = defineTool({
@@ -337,7 +326,7 @@ export const pdfTool = defineTool({
     { additionalProperties: false },
   ),
   cli: { positional: ["url"], short: { ...shortProvider, path: "o" } },
-  execute: async (input) => (await loadOperations()).browserPdf(input),
+  execute: async (input, { signal }) => (await loadOperations(signal)).browserPdf(input),
 });
 
 export const linksTool = defineTool({
@@ -375,7 +364,8 @@ export const linksTool = defineTool({
     { additionalProperties: false },
   ),
   cli: { positional: ["url"], short: shortProvider },
-  execute: async (input, { signal }) => (await loadOperations()).browserLinks(input, { signal }),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).browserLinks(input, { signal }),
 });
 
 export const accessibilityTool = defineTool({
@@ -418,7 +408,7 @@ export const accessibilityTool = defineTool({
     short: shortProvider,
   },
   execute: async (input, { signal }) =>
-    (await loadOperations()).browserAccessibility(input, { signal }),
+    (await loadOperations(signal)).browserAccessibility(input, { signal }),
 });
 
 export const webmcpToolsTool = defineTool({
@@ -449,7 +439,7 @@ export const webmcpToolsTool = defineTool({
     short: shortProvider,
   },
   execute: async (input, { signal }) =>
-    (await loadOperations()).browserWebMcpTools(input, { signal }),
+    (await loadOperations(signal)).browserWebMcpTools(input, { signal }),
 });
 
 export const webmcpCallTool = defineTool({
@@ -489,7 +479,7 @@ export const webmcpCallTool = defineTool({
     short: shortProvider,
   },
   execute: async (input, { signal }) =>
-    (await loadOperations()).browserWebMcpCall(input, { signal }),
+    (await loadOperations(signal)).browserWebMcpCall(input, { signal }),
 });
 
 export const searchTool = defineTool({
@@ -518,7 +508,8 @@ export const searchTool = defineTool({
     { additionalProperties: false },
   ),
   cli: { rest: "query", short: { maxResults: "n" } },
-  execute: async (input, { signal }) => (await loadOperations()).browserSearch(input, { signal }),
+  execute: async (input, { signal }) =>
+    (await loadOperations(signal)).browserSearch(input, { signal }),
 });
 
 export const capabilitiesTool = defineTool({
@@ -542,7 +533,7 @@ export const capabilitiesTool = defineTool({
     positional: ["provider"],
     plain: ["provider"],
   },
-  execute: async (input) => (await loadOperations()).browserCapabilities(input),
+  execute: async (input, { signal }) => (await loadOperations(signal)).browserCapabilities(input),
 });
 
 /** Every browser tool in the order MCP lists them, each keeping its literal name for `toAiTools`. */

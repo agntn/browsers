@@ -24,7 +24,7 @@ export const sessionsCommand = defineTool({
     { additionalProperties: false },
   ),
   cli: { short: { provider: "p" } },
-  execute: async (input) => (await loadOperations()).listBrowserSessions(input),
+  execute: async (input, { signal }) => (await loadOperations(signal)).listBrowserSessions(input),
 });
 
 /** The `session` subcommands before `runCli`, which knows one word per command. */

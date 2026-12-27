@@ -44,7 +44,7 @@ Node.js 26 or newer.
 npx @agntn/browsers scrape https://example.com --provider playwright
 ```
 
-```
+```text
 [provider=playwright] https://example.com
 
 This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes.
@@ -70,7 +70,7 @@ The scrape said "Learn more" and dropped the href. This did not:
 browsers links https://example.com --provider playwright
 ```
 
-```
+```text
 [provider=playwright] 1 links:
 https://iana.org/help/example-domains
 ```
@@ -81,7 +81,7 @@ Same page, different door. A form wants a third one, the accessibility tree:
 browsers accessibility https://httpbin.org/forms/post --root fieldset
 ```
 
-```
+```text
 [provider=cloudflare] https://httpbin.org/forms/post (status 200): 16 nodes
 
 - group "Pizza Size"
@@ -110,7 +110,7 @@ Who is even configured?
 browsers providers
 ```
 
-```
+```text
 ○ steel
 ○ browserbase
 ○ kernel
@@ -245,7 +245,7 @@ const { text } = await generateText({
 });
 ```
 
-The model gets the same answers as MCP. For errors, images and the disk, see the [Agents guide](https://browsers.agntn.dev/guide/agents#ai-sdk).
+Reads run straight away. Writes and destructive calls wait for approval, even a screenshot with no `path`. Handle `tool-approval-request` or set `toolApproval` in `generateText`. See the [Agents guide](https://browsers.agntn.dev/guide/agents#ai-sdk).
 
 ## 🚫 What this does not do
 

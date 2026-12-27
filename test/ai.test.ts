@@ -73,16 +73,27 @@ function scriptedModel(toolName: string, input: Readonly<Record<string, unknown>
 }
 
 /* Runs one scripted call and hands back the tool's part and what the model read next. */
-async function callThroughModel(toolName: string, input: Readonly<Record<string, unknown>>) {
+async function callThroughModel(
+  toolName: string,
+  input: Readonly<Record<string, unknown>>,
+  toolApproval?: { browsers_screenshot: "approved" },
+) {
   const model = scriptedModel(toolName, input);
   const result = await generateText({
     model,
     tools: browsersAiTools,
+    toolApproval,
     stopWhen: isStepCount(2),
     prompt: "read https://example.test",
   });
   const toolMessage = model.doGenerateCalls[1]?.prompt.find((message) => message.role === "tool");
-  return { part: result.steps[0]?.content[1], modelSaw: toolMessage?.content[0] };
+  const part = result.steps[0]?.content.find(
+    (item) =>
+      item.type === "tool-result" ||
+      item.type === "tool-error" ||
+      (item.type === "tool-approval-request" && !item.isAutomatic),
+  );
+  return { part, modelSaw: toolMessage?.content.find((item) => item.type === "tool-result") };
 }
 
 /* The text `browsers mcp` answers the same call with. */
@@ -136,14 +147,29 @@ describe("@agntn/browsers/ai", () => {
     expect(modelSaw).toMatchObject({ type: "tool-result", output: { type: "text", value: text } });
   });
 
+  it("waits for approval even when the screenshot has no output path", async () => {
+    vi.stubEnv("AITEST_API_KEY", "test");
+    const { part } = await callThroughModel("browsers_screenshot", {
+      provider: "aitest",
+      url: "https://example.test",
+    });
+
+    expect(part).toMatchObject({
+      type: "tool-approval-request",
+      toolCall: { toolName: "browsers_screenshot" },
+    });
+    expect(screenshot).not.toHaveBeenCalled();
+  });
+
   it("hands the screenshot to the model as an image, not as base64 in the text", async () => {
     vi.stubEnv("AITEST_API_KEY", "test");
     screenshot.mockResolvedValue({ data: PNG_BYTES.toString("base64"), mimeType: "image/png" });
 
-    const { part, modelSaw } = await callThroughModel("browsers_screenshot", {
-      provider: "aitest",
-      url: "https://example.test",
-    });
+    const { part, modelSaw } = await callThroughModel(
+      "browsers_screenshot",
+      { provider: "aitest", url: "https://example.test" },
+      { browsers_screenshot: "approved" },
+    );
 
     expect(part).toMatchObject({
       type: "tool-result",

@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
+import { browserToolNames } from "../src/tool-contract.ts";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const bin = join(repoRoot, "dist/cli.mjs");
@@ -70,6 +71,44 @@ describe("source under plain Node", () => {
 });
 
 describe("browsers mcp from the built bin", () => {
+  it.each(["0", "1"])(
+    "keeps MCP 2026 after a bare roots notification (BROWSERS_DIST=%s)",
+    (dist) => {
+      const params = {
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+          "io.modelcontextprotocol/clientCapabilities": { elicitation: { form: {} } },
+        },
+      };
+      const input = [
+        { id: 1, method: "server/discover", params },
+        { method: "notifications/roots/list_changed", params: {} },
+        { id: 2, method: "tools/list", params },
+      ]
+        .map((message) => JSON.stringify({ jsonrpc: "2.0", ...message }))
+        .join("\n");
+      const child = spawnSync(process.execPath, [bin, "mcp"], {
+        encoding: "utf8",
+        env: { ...process.env, BROWSERS_DIST: dist },
+        input: `${input}\n`,
+        timeout: 60_000,
+      });
+
+      expect(child.status, child.stderr).toBe(0);
+      const replies = new Map<number, unknown>();
+      for (const line of child.stdout.trim().split("\n")) {
+        const { id, result } = JSON.parse(line) as { id: number; result: unknown };
+        replies.set(id, result);
+      }
+      expect(replies.get(1)).toMatchObject({ resultType: "complete" });
+      expect(replies.get(2)).toMatchObject({
+        resultType: "complete",
+        tools: browserToolNames.map((name) => ({ name })),
+      });
+    },
+  );
+
   it.skipIf(!stripsTypes)("runs the live source in a checkout", () => {
     const live = run([bin, "mcp"]);
 

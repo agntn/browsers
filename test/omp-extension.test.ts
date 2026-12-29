@@ -6,16 +6,8 @@ import browsersOmpExtension from "../extensions/omp/browsers";
 import { browserToolNames } from "../src/tool-contract";
 import { browserTools } from "../src/tools";
 
-class TestText {
-  constructor(private readonly text: string) {}
-
-  render(): readonly string[] {
-    return this.text.split("\n");
-  }
-}
-
 interface Renderable {
-  render(...args: readonly unknown[]): unknown;
+  render(width: number): unknown;
 }
 
 function isRenderable(value: unknown): value is Renderable {
@@ -27,9 +19,9 @@ function isRenderable(value: unknown): value is Renderable {
   );
 }
 
-function renderComponent(component: unknown): string {
+function renderComponent(component: unknown, width: number): string {
   if (!isRenderable(component)) throw new Error("Renderer did not return a component");
-  const lines = component.render();
+  const lines = component.render(width);
   if (!Array.isArray(lines) || lines.some((line) => typeof line !== "string")) {
     throw new Error("Component returned invalid lines");
   }
@@ -53,7 +45,7 @@ async function registerExtension(): Promise<RegisteredExtension> {
   const tools = new Map<string, ToolDefinition>();
   let label: string | undefined;
   const api = {
-    pi: { Text: TestText },
+    pi: {},
     typebox: passThroughTypebox,
     setLabel(value: string) {
       label = value;
@@ -156,7 +148,7 @@ describe("browsers OMP extension", () => {
     }
   });
 
-  it("adapts OMP spinner and result error state to the shared renderer", async () => {
+  it("wraps the spinner and error rows without a host Text constructor", async () => {
     const tool = requireTool((await registerExtension()).tools, "browsers_links");
     if (!tool.renderCall || !tool.renderResult) throw new Error("Missing browser link renderers");
 
@@ -171,8 +163,10 @@ describe("browsers OMP extension", () => {
       plainTheme,
     ]);
 
-    expect(renderComponent(call)).toBe("⠹ 🔗 Browser Links https://example.test");
-    expect(renderComponent(result)).toBe("✗ Link extraction failed (failed)");
+    expect(renderComponent(call, 4)).toMatch(/^⠹ 🔗\n/u);
+    expect(renderComponent(call, 80)).toBe("⠹ 🔗 Browser Links https://example.test");
+    expect(renderComponent(result, 17)).toBe("✗ Link extraction\n failed (failed)");
+    expect(renderComponent(result, 80)).toBe("✗ Link extraction failed (failed)");
   });
 
   it("hands OMP the schema MCP lists and refuses what it refuses", async () => {

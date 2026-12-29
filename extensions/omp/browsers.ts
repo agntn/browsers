@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { registerOmpTools, type OmpRenderers } from "@agntn/tools/omp";
+import { registerOmpTools, terminalRows, type OmpRenderers } from "@agntn/tools/omp";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import type { BrowserToolName } from "../../src/tool-contract.ts";
 import type * as BrowserTools from "../../dist/tools.d.mts";
@@ -32,7 +32,6 @@ function loadTools(): Promise<typeof BrowserTools> {
  * @returns {Promise<void>} Resolves once every tool is registered.
  */
 export default async function browsersOmpExtension(pi: ExtensionAPI): Promise<void> {
-  const { Text } = pi.pi;
   pi.setLabel("Browsers");
   const { browserTools } = await loadTools();
   const renderers = Object.fromEntries(
@@ -46,22 +45,20 @@ export default async function browsersOmpExtension(pi: ExtensionAPI): Promise<vo
             options: Readonly<RenderOptions>,
             theme: Readonly<StatusTheme>,
           ) {
-            return new Text(renderToolCall(name, args, options, theme), 0, 0);
+            return terminalRows(renderToolCall(name, args, options, theme));
           },
           renderResult(
             result: Readonly<RenderedToolResult>,
             options: Readonly<RenderOptions>,
             theme: Readonly<StatusTheme>,
           ) {
-            return new Text(
+            return terminalRows(
               renderToolResult(name, result, result.isError === true, options, theme),
-              0,
-              0,
             );
           },
         },
       ];
     }),
   );
-  registerOmpTools(pi, browserTools, { Text, renderers });
+  registerOmpTools(pi, browserTools, { renderers });
 }

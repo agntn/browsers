@@ -34,7 +34,10 @@ describe("BrowserError", () => {
     expect(e).toBeInstanceOf(BrowserError);
   });
   it("RateLimitError", () => {
-    const e = new RateLimitError("x402", 30);
+    const e = new RateLimitError({ retryAfter: 30, provider: "x402" });
+    expect(e.retryAfter).toBe(30);
+    expect(e.provider).toBe("x402");
+    expect(e.message).toBe("Rate limited by x402, retry after 30s");
     expect(e).toBeInstanceOf(BrowserError);
   });
   it("UnknownProviderError", () => {

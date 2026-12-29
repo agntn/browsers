@@ -89,19 +89,28 @@ export class AuthError extends BrowserError {
   }
 }
 
+/** A rate limit can come from the provider without a URL. */
+export interface RateLimitErrorOptions {
+  /** Seconds until the next attempt. */
+  readonly retryAfter: number;
+  /** The sanitized request URL takes precedence over the provider name. */
+  readonly url?: string;
+  /** The reply can tell a burst limit from an exhausted quota. */
+  readonly body?: string;
+  readonly provider?: string;
+}
+
 export class RateLimitError extends BrowserError {
   readonly retryAfter: number;
   readonly url: string;
   readonly body: string;
   readonly provider: string;
 
-  /**
-   * @param retryAfter - Seconds to wait, from `Retry-After` or `DEFAULT_RETRY_AFTER`.
-   * @param url - Sanitized request URL, so the agent can tell which provider refused.
-   * @param body - Response body; its reason tells a burst limit from a used-up quota.
-   * @param provider - Provider key, named in the message when there is no URL.
-   */
-  constructor(retryAfter: number, url = "", body = "", provider = "") {
+  constructor(options: RateLimitErrorOptions) {
+    if (typeof options?.retryAfter !== "number") {
+      throw new TypeError("Use new RateLimitError({ retryAfter, url, body, provider })");
+    }
+    const { retryAfter, url = "", body = "", provider = "" } = options;
     const reason = responseReason(body);
     const source = url || provider;
     super(
@@ -131,18 +140,25 @@ export class TimeoutError extends BrowserError {
   }
 }
 
+/** What failed before the server could reply. */
+export interface TransportErrorOptions extends ErrorOptions {
+  /** Request URL with credentials removed. */
+  readonly url: string;
+  readonly reason: string;
+  /** System code, such as `ENOTFOUND`. */
+  readonly code?: string;
+}
+
 export class TransportError extends BrowserError {
   readonly url: string;
   readonly reason: string;
   readonly code: string | undefined;
 
-  /**
-   * @param url - Sanitized request URL, so the agent can tell which provider was out of reach.
-   * @param reason - Why no response came, such as `getaddrinfo ENOTFOUND <host>`.
-   * @param code - System error code, such as `ENOTFOUND` or `ECONNREFUSED`.
-   * @param options - The system error, kept as `cause`.
-   */
-  constructor(url: string, reason: string, code?: string, options?: ErrorOptions) {
+  constructor(options: Readonly<TransportErrorOptions>) {
+    if (typeof options?.url !== "string" || typeof options.reason !== "string") {
+      throw new TypeError("Use new TransportError({ url, reason, code, cause })");
+    }
+    const { url, reason, code } = options;
     const detail = code && !reason.includes(code) ? `${reason} (${code})`.trim() : reason;
     super(`No response${url ? ` from ${url}` : ""}${detail ? `: ${detail}` : ""}`, options);
     this.name = "TransportError";
@@ -252,26 +268,28 @@ export class BlockedPageError extends BrowserError {
   }
 }
 
+/** A page load failure, as reported by the browser. */
+export interface NavigationErrorOptions extends ErrorOptions {
+  readonly provider: string;
+  readonly reason: string;
+  /** The site's HTTP status, not the provider's. */
+  readonly statusCode?: number;
+  /** The provider is the browser. The verdict is its own. */
+  readonly own?: boolean;
+}
+
 export class NavigationError extends BrowserError {
   readonly provider: string;
   readonly reason: string;
   readonly statusCode: number | undefined;
 
-  /**
-   * @param provider - Provider key, like `steel`.
-   * @param reason - What the browser showed, like `HTTP ERROR 500`, or an empty string.
-   * @param statusCode - The site's HTTP status, when the reason carries one.
-   * @param options - The browser's own error, kept as `cause`, and `own` when the provider is the
-   * browser, so the reason is its verdict and not Chrome's.
-   */
-  constructor(
-    provider: string,
-    reason: string,
-    statusCode?: number,
-    options?: ErrorOptions & { readonly own?: boolean },
-  ) {
+  constructor(options: Readonly<NavigationErrorOptions>) {
+    if (typeof options?.provider !== "string" || typeof options.reason !== "string") {
+      throw new TypeError("Use new NavigationError({ provider, reason, statusCode, cause, own })");
+    }
+    const { provider, reason, statusCode } = options;
     const label = provider.charAt(0).toUpperCase() + provider.slice(1);
-    const verdict = options?.own ? `: ${reason}` : `, Chrome showed ${reason}`;
+    const verdict = options.own ? `: ${reason}` : `, Chrome showed ${reason}`;
     super(`${label} couldn't load the page${reason ? verdict : ""}`, options);
     this.name = "NavigationError";
     this.provider = provider;
@@ -292,7 +310,7 @@ const NET_ERROR_CODE = /^page\.goto: net::(ERR_[A-Z0-9_]+)\b/;
  */
 export function navigationFailure(error: unknown, provider: string): NavigationError | undefined {
   const code = error instanceof Error ? NET_ERROR_CODE.exec(error.message)?.[1] : undefined;
-  return code ? new NavigationError(provider, code, undefined, { cause: error }) : undefined;
+  return code ? new NavigationError({ provider, reason: code, cause: error }) : undefined;
 }
 
 export class PaymentError extends BrowserError {
@@ -361,12 +379,11 @@ function normalizeStatusError(error: StatusError, provider?: string): BrowserErr
         effectiveProvider(provider),
       );
     case 429:
-      return new RateLimitError(
-        parseRetryAfter(error.response?.headers?.get("Retry-After")),
-        "",
-        error.message,
+      return new RateLimitError({
+        retryAfter: parseRetryAfter(error.response?.headers?.get("Retry-After")),
+        body: error.message,
         provider,
-      );
+      });
     default:
       return error.status >= 500
         ? new HTTPError(error.status, "", message)

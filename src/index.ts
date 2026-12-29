@@ -40,6 +40,9 @@ export type {
 } from "./core/types.ts";
 
 export {
+  type NavigationErrorOptions,
+  type RateLimitErrorOptions,
+  type TransportErrorOptions,
   BrowserError,
   HTTPError,
   AuthError,
@@ -62,10 +65,11 @@ export {
   normalizeError,
 } from "./core/errors.ts";
 
-export { Client, defaultClient } from "./core/client.ts";
+export { Client, defaultClient, type PostRequest, type PostResponse } from "./core/client.ts";
 export { register, create, providers, has, type ProviderEntry } from "./core/registry.ts";
 export { resolveProvider, providerEnvKey } from "./core/resolve.ts";
 export {
+  type UrlOrSessionOptions,
   isNotFoundError,
   assertSessionId,
   assertUrlOrSession,

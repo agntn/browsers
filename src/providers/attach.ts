@@ -811,7 +811,7 @@ class AttachProvider implements BrowserProvider {
     options: ScreenshotOptions,
     session?: BrowserSession,
   ): Promise<ScreenshotResult> {
-    assertUrlOrSession(options.url, session, PROVIDER, "screenshot");
+    assertUrlOrSession({ url: options.url, session, provider: PROVIDER, operation: "screenshot" });
     const format = shotFormat(options.format);
     return this.withTab({ session, url: options.url }, async (tab) => {
       for (const selector of [options.waitFor, options.selector]) {

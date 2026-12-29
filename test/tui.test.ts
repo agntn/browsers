@@ -44,18 +44,18 @@ describe("shared browser tool TUI", () => {
   });
 
   it("shows the scrape target and options without raw argument noise", () => {
-    const line = renderToolCall(
-      "browsers_scrape",
-      {
+    const line = renderToolCall({
+      tool: "browsers_scrape",
+      args: {
         url: "https://example.test/products",
         provider: "cloudflare",
         browser: "kitesurf",
         waitFor: "#catalog",
         maxChars: 50_000,
       },
-      { executionStarted: true, isPartial: true },
-      plainTheme,
-    );
+      state: { executionStarted: true, isPartial: true },
+      theme: plainTheme,
+    });
 
     expect(line).toBe(
       "◌ 🌐 Browser Scrape https://example.test/products cloudflare · kitesurf · wait #catalog · 50,000 chars",
@@ -63,28 +63,19 @@ describe("shared browser tool TUI", () => {
   });
 
   it("maps both harness state contracts onto readable call status", () => {
-    expect(
-      renderToolCall("browsers_providers", {}, {}, plainTheme).startsWith("· 🔌 Browser Providers"),
-    ).toBe(true);
-    expect(
-      renderToolCall(
-        "browsers_providers",
-        {},
-        { isPartial: true, spinnerFrame: 2 },
-        plainTheme,
-      ).startsWith("⠹ 🔌 Browser Providers"),
-    ).toBe(true);
-    expect(
-      renderToolCall("browsers_providers", {}, { isPartial: false }, plainTheme).startsWith(
-        "✓ 🔌 Browser Providers",
-      ),
-    ).toBe(true);
+    const call = { tool: "browsers_providers", args: {}, theme: plainTheme } as const;
+    expect(renderToolCall({ ...call, state: undefined })).toBe("· 🔌 Browser Providers");
+    expect(renderToolCall({ ...call, state: {} })).toBe("· 🔌 Browser Providers");
+    expect(renderToolCall({ ...call, state: { isPartial: true, spinnerFrame: 2 } })).toBe(
+      "⠹ 🔌 Browser Providers",
+    );
+    expect(renderToolCall({ ...call, state: { isPartial: false } })).toBe("✓ 🔌 Browser Providers");
   });
 
   it("summarizes provider and collection results in the collapsed row", () => {
-    const providers = renderToolResult(
-      "browsers_providers",
-      {
+    const providers = renderToolResult({
+      tool: "browsers_providers",
+      result: {
         content: [{ type: "text", text: "provider rows" }],
         details: {
           providers: [
@@ -94,31 +85,28 @@ describe("shared browser tool TUI", () => {
           ],
         },
       },
-      false,
-      {},
-      plainTheme,
-    );
-    const links = renderToolResult(
-      "browsers_links",
-      {
+      state: {},
+      theme: plainTheme,
+    });
+    const links = renderToolResult({
+      tool: "browsers_links",
+      result: {
         content: [{ type: "text", text: "https://a.test\nhttps://b.test" }],
         details: { links: ["https://a.test", "https://b.test"] },
       },
-      false,
-      {},
-      plainTheme,
-    );
+      state: {},
+      theme: plainTheme,
+    });
 
-    const linksPage = renderToolResult(
-      "browsers_links",
-      {
+    const linksPage = renderToolResult({
+      tool: "browsers_links",
+      result: {
         content: [{ type: "text", text: "https://a.test\nhttps://b.test" }],
         details: { links: ["https://a.test", "https://b.test"], total: 1200 },
       },
-      false,
-      {},
-      plainTheme,
-    );
+      state: {},
+      theme: plainTheme,
+    });
 
     expect(providers).toBe("✓ 2/3 configured (expand to view)");
     expect(links).toBe("✓ 2 links (expand to view)");
@@ -126,29 +114,27 @@ describe("shared browser tool TUI", () => {
   });
 
   it("uses structured browser facts instead of repeating the output", () => {
-    const crawl = renderToolResult(
-      "browsers_crawl",
-      {
+    const crawl = renderToolResult({
+      tool: "browsers_crawl",
+      result: {
         content: [{ type: "text", text: "Crawled 3 pages.\nJob ID: job-1" }],
         details: { pages: 3, jobId: "job-1" },
       },
-      false,
-      {},
-      plainTheme,
-    );
-    const capabilities = renderToolResult(
-      "browsers_capabilities",
-      {
+      state: {},
+      theme: plainTheme,
+    });
+    const capabilities = renderToolResult({
+      tool: "browsers_capabilities",
+      result: {
         content: [{ type: "text", text: "capabilities" }],
         details: {
           provider: "playwright",
           capabilities: { scrape: true, screenshot: true, cdp: false },
         },
       },
-      false,
-      {},
-      plainTheme,
-    );
+      state: {},
+      theme: plainTheme,
+    });
 
     expect(crawl).toBe("✓ 3 pages · job job-1 (expand to view)");
     expect(capabilities).toBe("✓ playwright · 2/3 supported (expand to view)");
@@ -162,16 +148,15 @@ describe("shared browser tool TUI", () => {
     const bidiOverride = controlCharacter(0x202e);
     const text = `row\r\n${tab}indented 👨‍👩‍👧‍👦 فارسی${zwnj}text\n${c1Csi}31mred${c1Csi}0m\n${bidiOverride}safe${lineSeparator}next`;
 
-    const expanded = renderToolResult(
-      "browsers_links",
-      {
+    const expanded = renderToolResult({
+      tool: "browsers_links",
+      result: {
         content: [{ type: "text", text }],
         details: { links: ["https://a.test", "https://b.test"] },
       },
-      false,
-      { expanded: true },
-      plainTheme,
-    );
+      state: { expanded: true },
+      theme: plainTheme,
+    });
 
     expect(expanded).toBe(
       `✓ 2 links\n  row\n  ${tab}indented 👨‍👩‍👧‍👦 فارسی${zwnj}text\n  red\n   safe next`,
@@ -183,13 +168,12 @@ describe("shared browser tool TUI", () => {
 
   it("bounds expanded output and repairs malformed surrogates", () => {
     const malformed = "\uD800";
-    const expanded = renderToolResult(
-      "browsers_scrape",
-      { content: [{ type: "text", text: `${malformed}${"x".repeat(20_000)}` }] },
-      false,
-      { expanded: true },
-      plainTheme,
-    );
+    const expanded = renderToolResult({
+      tool: "browsers_scrape",
+      result: { content: [{ type: "text", text: `${malformed}${"x".repeat(20_000)}` }] },
+      state: { expanded: true },
+      theme: plainTheme,
+    });
 
     expect(expanded).toContain("�");
     expect(expanded).not.toContain(malformed);
@@ -199,13 +183,13 @@ describe("shared browser tool TUI", () => {
 
   it("puts a safe failure message in the result row", () => {
     const escape = controlCharacter(0x1b);
-    const line = renderToolResult(
-      "browsers_scrape",
-      { content: [{ type: "text", text: `Unknown${escape}[31m provider\nbad` }] },
-      true,
-      {},
-      plainTheme,
-    );
+    const line = renderToolResult({
+      tool: "browsers_scrape",
+      result: { content: [{ type: "text", text: `Unknown${escape}[31m provider\nbad` }] },
+      isError: true,
+      state: {},
+      theme: plainTheme,
+    });
 
     expect(line).toBe("✗ Unknown provider (failed)");
   });

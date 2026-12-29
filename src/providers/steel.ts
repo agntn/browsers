@@ -88,7 +88,11 @@ const CHROME_ERROR_CODE = /\bHTTP ERROR (\d{3})\b|\bERR_[A-Z0-9_]+\b/;
  */
 function chromeError(page = ""): NavigationError {
   const match = CHROME_ERROR_CODE.exec(page);
-  return new NavigationError("steel", match?.[0] ?? "", match?.[1] ? Number(match[1]) : undefined);
+  return new NavigationError({
+    provider: "steel",
+    reason: match?.[0] ?? "",
+    statusCode: match?.[1] ? Number(match[1]) : undefined,
+  });
 }
 
 /**
@@ -123,7 +127,7 @@ function createScreenshotBody(
   session?: BrowserSession,
 ): Record<string, unknown> {
   assertSessionId(session?.id, "steel", "screenshot");
-  assertUrlOrSession(options.url, session, "steel", "screenshot");
+  assertUrlOrSession({ url: options.url, session, provider: "steel", operation: "screenshot" });
   assertNoSelector(options.selector, "steel");
   assertNoWaitFor(options.waitFor, "steel");
   const body: Record<string, unknown> = {
@@ -205,11 +209,11 @@ class SteelProvider implements BrowserProvider {
 
   async createSession(options?: CreateSessionOptions): Promise<BrowserSession> {
     try {
-      const res = await this.client.postJSON<SteelSessionResponse>(
-        `${this.baseURL}/v1/sessions`,
-        createSessionBody(options),
-        this.headers(),
-      );
+      const res = await this.client.postJSON<SteelSessionResponse>({
+        url: `${this.baseURL}/v1/sessions`,
+        body: createSessionBody(options),
+        headers: this.headers(),
+      });
 
       return {
         id: res.id,
@@ -258,11 +262,11 @@ class SteelProvider implements BrowserProvider {
 
   async releaseSession(sessionId: string): Promise<void> {
     try {
-      await this.client.postJSON(
-        `${this.baseURL}/v1/sessions/${sessionId}/release`,
-        {},
-        this.headers(),
-      );
+      await this.client.postJSON({
+        url: `${this.baseURL}/v1/sessions/${sessionId}/release`,
+        body: {},
+        headers: this.headers(),
+      });
     } catch (error) {
       throw normalizeError(error, "steel");
     }
@@ -276,12 +280,12 @@ class SteelProvider implements BrowserProvider {
     assertUrl(url);
     try {
       assertNoScrapeWaitFor(options?.waitFor, "steel");
-      const res = await this.client.postJSON<SteelScrapeResponse>(
-        `${this.baseURL}/v1/scrape`,
-        createScrapeBody(url, options),
-        this.headers(),
-        options?.signal,
-      );
+      const res = await this.client.postJSON<SteelScrapeResponse>({
+        url: `${this.baseURL}/v1/scrape`,
+        body: createScrapeBody(url, options),
+        headers: this.headers(),
+        signal: options?.signal,
+      });
       return toScrapeResult(url, res);
     } catch (error) {
       throw normalizeError(error, "steel");
@@ -293,11 +297,11 @@ class SteelProvider implements BrowserProvider {
     session?: BrowserSession,
   ): Promise<ScreenshotResult> {
     try {
-      const res = await this.client.postJSON<Record<string, unknown>>(
-        `${this.baseURL}/v1/screenshot`,
-        createScreenshotBody(options, session),
-        this.headers(),
-      );
+      const res = await this.client.postJSON<Record<string, unknown>>({
+        url: `${this.baseURL}/v1/screenshot`,
+        body: createScreenshotBody(options, session),
+        headers: this.headers(),
+      });
       return await this.screenshotImage(res, options.format);
     } catch (error) {
       throw normalizeError(error, "steel");

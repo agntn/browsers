@@ -40,21 +40,15 @@ export default async function browsersOmpExtension(pi: ExtensionAPI): Promise<vo
       return [
         name,
         {
-          renderCall(
-            args: unknown,
-            options: Readonly<RenderOptions>,
-            theme: Readonly<StatusTheme>,
-          ) {
-            return terminalRows(renderToolCall(name, args, options, theme));
+          renderCall(args: unknown, state: Readonly<RenderOptions>, theme: Readonly<StatusTheme>) {
+            return terminalRows(renderToolCall({ tool: name, args, state, theme }));
           },
           renderResult(
             result: Readonly<RenderedToolResult>,
-            options: Readonly<RenderOptions>,
+            state: Readonly<RenderOptions>,
             theme: Readonly<StatusTheme>,
           ) {
-            return terminalRows(
-              renderToolResult(name, result, result.isError === true, options, theme),
-            );
+            return terminalRows(renderToolResult({ tool: name, result, state, theme }));
           },
         },
       ];

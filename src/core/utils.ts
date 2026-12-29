@@ -134,21 +134,25 @@ export function waitForMissMessage(selector: string, timeout: number): string {
   return `waitFor ${JSON.stringify(selector)} didn't show up within ${timeout / 1000}s. Check the selector against the page, or drop waitFor.`;
 }
 
+/** The operation that needs a target and where to find it. */
+export interface UrlOrSessionOptions {
+  readonly provider: string;
+  readonly operation: string;
+  readonly url?: string;
+  readonly session?: { readonly id: string };
+}
+
 /**
- * Assert that a URL or a session is available, and that a URL the caller gave isn't blank.
+ * A session won't rescue a blank URL.
  *
- * @param {string | undefined} url Target URL.
- * @param {{ readonly id: string } | undefined} session Browser session.
- * @param {string} provider Provider name.
- * @param {string} operation Operation requiring the target.
+ * @param target - Provider, operation, URL or session.
  * @returns {void}
  */
-export function assertUrlOrSession(
-  url: string | undefined,
-  session: { readonly id: string } | undefined,
-  provider: string,
-  operation: string,
-): void {
+export function assertUrlOrSession(target: UrlOrSessionOptions): void {
+  if (typeof target?.provider !== "string" || typeof target.operation !== "string") {
+    throw new TypeError("Use assertUrlOrSession({ provider, operation, url, session })");
+  }
+  const { url, session, provider, operation } = target;
   if (url !== undefined) assertUrl(url);
   else if (!session?.id) {
     throw new InvalidInputError(`${provider} ${operation} requires either a URL or a session`);

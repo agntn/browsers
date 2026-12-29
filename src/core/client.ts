@@ -21,6 +21,14 @@ const EMPTY_STATUS_CODES = new Set([101, 204, 205, 304]);
 /** How a response body is read: parsed as JSON where it is JSON, as text, or as bytes. */
 type BodyFormat = "json" | "text" | "bytes";
 
+/** The POST endpoint isn't necessarily the page in the body. */
+export interface PostRequest {
+  readonly url: string;
+  readonly body: Readonly<Record<string, unknown>>;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly signal?: AbortSignal;
+}
+
 interface Call {
   readonly method: string;
   readonly body?: Readonly<Record<string, unknown>>;
@@ -28,6 +36,13 @@ interface Call {
   readonly signal?: AbortSignal;
   readonly format: BodyFormat;
 }
+
+/** Pick the reader after checking the response headers. */
+export type PostResponse = {
+  headers: Headers;
+  arrayBuffer(): Promise<ArrayBuffer>;
+  json(): Promise<unknown>;
+};
 
 interface Init {
   readonly method: string;
@@ -79,19 +94,8 @@ export class Client {
     return reply.data as T;
   }
 
-  async postJSON<T>(
-    url: string,
-    body: Readonly<Record<string, unknown>>,
-    headers?: Readonly<Record<string, string>>,
-    signal?: AbortSignal,
-  ): Promise<T> {
-    const reply = await this.request(url, {
-      method: "POST",
-      body,
-      headers,
-      signal,
-      format: "json",
-    });
+  async postJSON<T>(request: PostRequest): Promise<T> {
+    const reply = await this.#post(request, "json");
     return reply.data as T;
   }
 
@@ -104,19 +108,8 @@ export class Client {
     return reply.data as T;
   }
 
-  async postText(
-    url: string,
-    body: Readonly<Record<string, unknown>>,
-    headers?: Readonly<Record<string, string>>,
-    signal?: AbortSignal,
-  ): Promise<string> {
-    const reply = await this.request(url, {
-      method: "POST",
-      body,
-      headers: acceptAnyType(headers),
-      signal,
-      format: "text",
-    });
+  async postText(request: PostRequest): Promise<string> {
+    const reply = await this.#post(request, "text");
     return typeof reply.data === "string" ? reply.data : "";
   }
 
@@ -137,19 +130,8 @@ export class Client {
     return reply.data as ArrayBuffer;
   }
 
-  async postRaw(
-    url: string,
-    body: Readonly<Record<string, unknown>>,
-    headers?: Readonly<Record<string, string>>,
-    signal?: AbortSignal,
-  ): Promise<ArrayBuffer> {
-    const reply = await this.request(url, {
-      method: "POST",
-      body,
-      headers: acceptAnyType(headers),
-      signal,
-      format: "bytes",
-    });
+  async postRaw(request: PostRequest): Promise<ArrayBuffer> {
+    const reply = await this.#post(request, "bytes");
     return reply.data as ArrayBuffer;
   }
 
@@ -163,33 +145,33 @@ export class Client {
   }
 
   /**
-   * POST that returns a response-like object for content type inspection.
+   * Some providers send a PDF or a JSON reply on the same route.
    *
-   * @param {string} url Target URL.
-   * @param {Readonly<Record<string, unknown>>} body Request body.
-   * @param {Readonly<Record<string, string>>} [headers] Request headers.
-   * @param {AbortSignal} [signal] Cancellation signal.
-   * @returns {Promise<{ headers: Headers; arrayBuffer(): Promise<ArrayBuffer>; json(): Promise<unknown> }>} Response readers and headers.
+   * @param request - Endpoint, body, headers and signal.
+   * @returns {Promise<PostResponse>} Headers and both readers.
    */
-  async postResponse(
-    url: string,
-    body: Readonly<Record<string, unknown>>,
-    headers?: Readonly<Record<string, string>>,
-    signal?: AbortSignal,
-  ): Promise<{ headers: Headers; arrayBuffer(): Promise<ArrayBuffer>; json(): Promise<unknown> }> {
-    const reply = await this.request(url, {
-      method: "POST",
-      body,
-      headers: acceptAnyType(headers),
-      signal,
-      format: "bytes",
-    });
+  async postResponse(request: PostRequest): Promise<PostResponse> {
+    const reply = await this.#post(request, "bytes");
     const data = (reply.data as ArrayBuffer | undefined) ?? new ArrayBuffer(0);
     return {
       headers: reply.headers,
       arrayBuffer: () => Promise.resolve(data),
       json: () => Promise.resolve(parseJSON(new TextDecoder().decode(data))),
     };
+  }
+
+  #post(request: PostRequest, format: BodyFormat): Promise<Reply> {
+    const { url, body, headers, signal } = request;
+    if (typeof url !== "string" || body === undefined) {
+      throw new TypeError("POST expects { url, body } with optional headers and signal.");
+    }
+    return this.request(url, {
+      method: "POST",
+      body,
+      headers: format === "json" ? headers : acceptAnyType(headers),
+      signal,
+      format,
+    });
   }
 
   /**
@@ -349,7 +331,7 @@ function failedResponse(
   const body = responseText(data);
   if (response.status === 429) {
     const retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
-    return new RateLimitError(retryAfter, url, body);
+    return new RateLimitError({ retryAfter, url, body });
   }
   return new HTTPError(response.status, url, body);
 }
@@ -384,12 +366,12 @@ function transportError(cause: unknown, url: string): TransportError {
     .replaceAll(/https?:\/\/\S+/g, (match) => sanitizeUrl(match))
     .replaceAll(/\s+/g, " ")
     .trim();
-  return new TransportError(
+  return new TransportError({
     url,
-    safeReason,
-    system && systemCode(system),
-    system && { cause: system },
-  );
+    reason: safeReason,
+    code: system && systemCode(system),
+    ...(system && { cause: system }),
+  });
 }
 
 /**

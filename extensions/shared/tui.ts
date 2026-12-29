@@ -23,6 +23,21 @@ export interface RenderedToolResult {
   isError?: boolean;
 }
 
+interface CallView {
+  readonly tool: BrowserToolName;
+  readonly args: unknown;
+  readonly state: Readonly<RenderOptions> | undefined;
+  readonly theme: Readonly<StatusTheme>;
+}
+
+interface ResultView {
+  readonly tool: BrowserToolName;
+  readonly result: Readonly<RenderedToolResult>;
+  readonly state: Readonly<RenderOptions>;
+  readonly theme: Readonly<StatusTheme>;
+  readonly isError?: boolean;
+}
+
 /** Visual vocabulary shared by the Pi and OMP browser extensions. */
 export const BROWSER_TOOL_SYMBOLS: Readonly<Record<BrowserToolName, string>> = {
   browsers_scrape: "🌐",
@@ -235,22 +250,15 @@ function callIcon(options: Readonly<RenderOptions> | undefined): string {
 /**
  * Renders one compact browser tool call for either harness.
  *
- * @param tool - Browser tool name.
- * @param args - Tool arguments, including partial streaming values.
- * @param options - Host rendering state.
- * @param theme - Active host theme.
- * @returns {string} One terminal safe status row.
+ * @param view - Tool arguments, call state and host theme.
+ * @returns {string} One status row for the terminal.
  */
-export function renderToolCall(
-  tool: BrowserToolName,
-  args: unknown,
-  options: Readonly<RenderOptions> | undefined,
-  theme: Readonly<StatusTheme>,
-): string {
+export function renderToolCall(view: CallView): string {
+  const { tool, args, state, theme } = view;
   const record = isRecord(args) ? args : {};
   const description = CALL_DESCRIPTIONS[tool](record);
-  const icon = callIcon(options);
-  const iconColor = options?.isPartial === false ? "success" : "accent";
+  const icon = callIcon(state);
+  const iconColor = state?.isPartial === false ? "success" : "accent";
   const label = browserToolLabels[tool];
   const title = theme.bold ? theme.bold(label) : label;
   const parts = [
@@ -369,15 +377,11 @@ function expandedBody(
   return lines;
 }
 
-function runningResult(
-  result: Readonly<RenderedToolResult>,
-  options: Readonly<RenderOptions>,
-  theme: Readonly<StatusTheme>,
-): string {
+function runningResult({ result, state, theme }: ResultView): string {
   const icon =
-    options.spinnerFrame === undefined
+    state.spinnerFrame === undefined
       ? "◌"
-      : (SPINNER_FRAMES[options.spinnerFrame % SPINNER_FRAMES.length] ?? "⠋");
+      : (SPINNER_FRAMES[state.spinnerFrame % SPINNER_FRAMES.length] ?? "⠋");
   const message = sanitizeTerminalText(firstLine(resultText(result)));
   return message.length > 0
     ? `${paint(theme, "accent", icon)} ${paint(theme, "dim", message)}`
@@ -387,25 +391,12 @@ function runningResult(
 /**
  * Renders one compact browser tool result for either harness.
  *
- * @param tool - Browser tool name.
- * @param result - Tool result supplied by the host.
- * @param isError - Error state from the host contract.
- * @param options - Host rendering state.
- * @param theme - Active host theme.
+ * @param view - Tool result, host state, theme and any separate error flag.
  * @returns {string} A compact result row with optional expanded output.
  */
-export function renderToolResult(
-  tool: BrowserToolName,
-  result: Readonly<RenderedToolResult>,
-  isError: boolean,
-  options: Readonly<RenderOptions>,
-  theme: Readonly<StatusTheme>,
-): string {
-  if (options.isPartial === true && !isError && result.isError !== true) {
-    return runningResult(result, options, theme);
-  }
-  if (isError || result.isError === true) return failedResult(result, theme);
-  return completedResult(tool, result, options, theme);
+export function renderToolResult(view: ResultView): string {
+  if (view.isError || view.result.isError === true) return failedResult(view.result, view.theme);
+  return view.state.isPartial === true ? runningResult(view) : completedResult(view);
 }
 
 function failedResult(result: Readonly<RenderedToolResult>, theme: Readonly<StatusTheme>): string {
@@ -416,22 +407,17 @@ function failedResult(result: Readonly<RenderedToolResult>, theme: Readonly<Stat
   return parts.join(" ");
 }
 
-function completedResult(
-  tool: BrowserToolName,
-  result: Readonly<RenderedToolResult>,
-  options: Readonly<RenderOptions>,
-  theme: Readonly<StatusTheme>,
-): string {
+function completedResult({ tool, result, state, theme }: ResultView): string {
   const text = resultText(result);
   const details = isRecord(result.details) ? result.details : {};
   const meta = RESULT_META[tool](details).map((value) => sanitizeTerminalText(value, META_WIDTH));
   const parts = [paint(theme, "success", "✓")];
   if (meta.length > 0) parts.push(paint(theme, "muted", meta.join(" · ")));
-  if (text.length > 0 && options.expanded !== true) {
+  if (text.length > 0 && state.expanded !== true) {
     parts.push(paint(theme, "dim", "(expand to view)"));
   }
 
   const header = parts.join(" ");
-  const body = options.expanded === true ? expandedBody(result, theme) : [];
+  const body = state.expanded === true ? expandedBody(result, theme) : [];
   return body.length > 0 ? [header, ...body].join("\n") : header;
 }

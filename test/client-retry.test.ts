@@ -7,12 +7,12 @@ import { TimeoutError, TransportError } from "../src/core/errors";
 const requests = [
   (client: Client, url: string) => client.getJSON(url),
   (client: Client, url: string) => client.getRaw(url),
-  (client: Client, url: string) => client.postJSON(url, {}),
+  (client: Client, url: string) => client.postJSON({ url, body: {} }),
   (client: Client, url: string) => client.putJSON(url),
   (client: Client, url: string) => client.deleteJSON(url),
-  (client: Client, url: string) => client.postText(url, {}),
-  (client: Client, url: string) => client.postRaw(url, {}),
-  (client: Client, url: string) => client.postResponse(url, {}),
+  (client: Client, url: string) => client.postText({ url, body: {} }),
+  (client: Client, url: string) => client.postRaw({ url, body: {} }),
+  (client: Client, url: string) => client.postResponse({ url, body: {} }),
 ];
 
 describe("Client retry timeout", () => {

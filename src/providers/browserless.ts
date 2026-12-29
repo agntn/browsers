@@ -143,11 +143,11 @@ class BrowserlessProvider implements BrowserProvider {
 
   async createSession(options?: CreateSessionOptions): Promise<BrowserSession> {
     try {
-      const res = await this.client.postJSON<BrowserlessSessionResponse>(
-        `${this.baseURL}/session?${this.tokenParam()}`,
-        createSessionBody(options),
-        { "Content-Type": "application/json" },
-      );
+      const res = await this.client.postJSON<BrowserlessSessionResponse>({
+        url: `${this.baseURL}/session?${this.tokenParam()}`,
+        body: createSessionBody(options),
+        headers: { "Content-Type": "application/json" },
+      });
       if (!res.id || !res.connect || !res.stop) {
         throw new BrowserError("Browserless session response is missing lifecycle URLs");
       }
@@ -206,12 +206,12 @@ class BrowserlessProvider implements BrowserProvider {
       if (options?.waitFor !== undefined) {
         body.waitForSelector = { selector: options.waitFor, timeout: WAIT_FOR_TIMEOUT };
       }
-      const html = await this.clientFor(options?.waitFor).postText(
-        `${this.baseURL}/content?${this.tokenParam()}`,
+      const html = await this.clientFor(options?.waitFor).postText({
+        url: `${this.baseURL}/content?${this.tokenParam()}`,
         body,
-        { "Content-Type": "application/json" },
-        options?.signal,
-      );
+        headers: { "Content-Type": "application/json" },
+        signal: options?.signal,
+      });
       return rejectBlockPage({ url, html }, "browserless");
     } catch (error) {
       throw normalizeError(error, "browserless");
@@ -223,7 +223,12 @@ class BrowserlessProvider implements BrowserProvider {
     session?: BrowserSession,
   ): Promise<ScreenshotResult> {
     try {
-      assertUrlOrSession(options.url, session, "browserless", "screenshot");
+      assertUrlOrSession({
+        url: options.url,
+        session,
+        provider: "browserless",
+        operation: "screenshot",
+      });
 
       const body: Record<string, unknown> = {};
       if (options.url) body.url = options.url;
@@ -232,11 +237,11 @@ class BrowserlessProvider implements BrowserProvider {
         body.waitForSelector = { selector: options.waitFor, timeout: WAIT_FOR_TIMEOUT };
       }
 
-      const png = await this.clientFor(options.waitFor).postRaw(
-        `${this.baseURL}/screenshot?${this.tokenParam()}`,
+      const png = await this.clientFor(options.waitFor).postRaw({
+        url: `${this.baseURL}/screenshot?${this.tokenParam()}`,
         body,
-        { "Content-Type": "application/json" },
-      );
+        headers: { "Content-Type": "application/json" },
+      });
 
       return {
         data: `data:image/png;base64,${Buffer.from(png).toString("base64")}`,
@@ -293,8 +298,12 @@ class BrowserlessProvider implements BrowserProvider {
       if (options?.landscape !== undefined) body.landscape = options.landscape;
       if (options?.printBackground !== undefined) body.printBackground = options.printBackground;
 
-      const pdf = await this.client.postRaw(`${this.baseURL}/pdf?${this.tokenParam()}`, body, {
-        "Content-Type": "application/json",
+      const pdf = await this.client.postRaw({
+        url: `${this.baseURL}/pdf?${this.tokenParam()}`,
+        body,
+        headers: {
+          "Content-Type": "application/json",
+        },
       });
       return {
         data: `data:application/pdf;base64,${Buffer.from(pdf).toString("base64")}`,

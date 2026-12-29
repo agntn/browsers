@@ -3,7 +3,11 @@ import { resetDefaultClientForTests } from "../src/core/client";
 import { EmptyUrlError, InvalidInputError } from "../src/core/errors";
 import { create, providers } from "../src/core/registry";
 import type { BrowserProvider, BrowserSession } from "../src/core/types";
-import { scrapeWithSessionWhenNeeded, screenshotWithSessionWhenNeeded } from "../src/core/utils";
+import {
+  assertUrlOrSession,
+  scrapeWithSessionWhenNeeded,
+  screenshotWithSessionWhenNeeded,
+} from "../src/core/utils";
 import { browserScrape } from "../src/tool-operations";
 
 const session: BrowserSession = { id: "session", provider: "test", createdAt: 0 };
@@ -28,6 +32,31 @@ const operations = Object.keys(calls) as (keyof typeof calls)[];
 afterEach(() => {
   vi.unstubAllGlobals();
   resetDefaultClientForTests();
+});
+
+describe("assertUrlOrSession", () => {
+  const operation = { provider: "steel", operation: "screenshot" };
+
+  it("names the missing target", () => {
+    expect(() => assertUrlOrSession(operation)).toThrow(
+      "steel screenshot requires either a URL or a session",
+    );
+  });
+
+  it("rejects a blank URL even with a session", () => {
+    expect(() => assertUrlOrSession({ ...operation, url: "  ", session })).toThrow(EmptyUrlError);
+  });
+
+  it("rejects positional arguments even with a valid URL", () => {
+    expect(() => {
+      Reflect.apply(assertUrlOrSession, undefined, [
+        "https://example.com",
+        session,
+        "steel",
+        "screenshot",
+      ]);
+    }).toThrow("Use assertUrlOrSession({ provider, operation, url, session })");
+  });
 });
 
 describe("empty URL", () => {

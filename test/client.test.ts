@@ -34,7 +34,7 @@ describe("Client request Accept headers", () => {
     const client = new Client({ maxRetries: 0 });
 
     await expect(
-      client.postText(`${baseURL}/content`, { url: "https://example.com" }),
+      client.postText({ url: `${baseURL}/content`, body: { url: "https://example.com" } }),
     ).resolves.toBe("<html>ok</html>");
 
     expect(accepts.at(-1)).toBe("*/*");
@@ -51,7 +51,10 @@ describe("Client request Accept headers", () => {
   it("does not advertise JSON for binary responses", async () => {
     const client = new Client({ maxRetries: 0 });
 
-    const data = await client.postRaw(`${baseURL}/screenshot`, { url: "https://example.com" });
+    const data = await client.postRaw({
+      url: `${baseURL}/screenshot`,
+      body: { url: "https://example.com" },
+    });
 
     expect(new TextDecoder().decode(data)).toBe("<html>ok</html>");
     expect(accepts.at(-1)).toBe("*/*");
@@ -60,7 +63,10 @@ describe("Client request Accept headers", () => {
   it("does not advertise JSON when the caller inspects the content type", async () => {
     const client = new Client({ maxRetries: 0 });
 
-    const response = await client.postResponse(`${baseURL}/pdf`, { url: "https://example.com" });
+    const response = await client.postResponse({
+      url: `${baseURL}/pdf`,
+      body: { url: "https://example.com" },
+    });
 
     expect(response.headers.get("content-type")).toBe("text/html");
     expect(accepts.at(-1)).toBe("*/*");
@@ -69,16 +75,46 @@ describe("Client request Accept headers", () => {
   it("keeps an explicit Accept on binary posts", async () => {
     const client = new Client({ maxRetries: 0 });
 
-    await client.postRaw(`${baseURL}/screenshot`, {}, { Accept: "image/png" });
+    await client.postRaw({
+      url: `${baseURL}/screenshot`,
+      body: {},
+      headers: { Accept: "image/png" },
+    });
 
     expect(accepts.at(-1)).toBe("image/png");
   });
 });
 
+describe.each(["postJSON", "postText", "postRaw", "postResponse"] as const)(
+  "Client.%s",
+  (method) => {
+    it("honors a signal without making the caller supply headers", async () => {
+      const client = new Client({ maxRetries: 0 });
+      const reason = new Error("cancelled by caller");
+      const request = {
+        url: "data:application/json,{}",
+        body: {},
+        signal: AbortSignal.abort(reason),
+      };
+      await expect(client[method](request)).rejects.toBe(reason);
+    });
+
+    it("rejects positional arguments before sending a request", async () => {
+      const client = new Client({ maxRetries: 0 });
+      await expect(
+        Reflect.apply(client[method], client, ["data:application/json,{}", {}]),
+      ).rejects.toThrow("POST expects { url, body }");
+    });
+  },
+);
+
 describe("Client.postResponse", () => {
   it("returns binary response data as an ArrayBuffer", async () => {
     const client = new Client({ maxRetries: 0 });
-    const response = await client.postResponse("data:image/png;base64,iVBORw0KGgo=", {});
+    const response = await client.postResponse({
+      url: "data:image/png;base64,iVBORw0KGgo=",
+      body: {},
+    });
 
     const data = await response.arrayBuffer();
 
@@ -89,10 +125,10 @@ describe("Client.postResponse", () => {
 
   it("parses JSON response data after reading as an ArrayBuffer", async () => {
     const client = new Client({ maxRetries: 0 });
-    const response = await client.postResponse(
-      "data:application/json,%7B%22success%22%3Atrue%7D",
-      {},
-    );
+    const response = await client.postResponse({
+      url: "data:application/json,%7B%22success%22%3Atrue%7D",
+      body: {},
+    });
 
     await expect(response.json()).resolves.toEqual({ success: true });
   });
@@ -132,11 +168,11 @@ describe("Client JSON requests", () => {
     const client = new Client({ maxRetries: 0, userAgent: "browsers/test" });
 
     await expect(
-      client.postJSON(
-        `${baseURL}/sessions`,
-        { url: "https://example.com" },
-        { "User-Agent": "mine" },
-      ),
+      client.postJSON({
+        url: `${baseURL}/sessions`,
+        body: { url: "https://example.com" },
+        headers: { "User-Agent": "mine" },
+      }),
     ).resolves.toEqual({ ok: true });
     await client.putJSON(`${baseURL}/sessions/1`);
     await client.deleteJSON(`${baseURL}/sessions/1`);

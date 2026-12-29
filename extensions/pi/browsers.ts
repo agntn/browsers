@@ -13,6 +13,13 @@ import {
   type StatusTheme,
 } from "../shared/tui.ts";
 
+type PiResultArgs = readonly [
+  result: Readonly<RenderedToolResult>,
+  state: Readonly<RenderOptions>,
+  theme: Readonly<StatusTheme>,
+  context?: Readonly<{ isError?: boolean }>,
+];
+
 const sourceModuleUrl = new URL("../../src/tools.ts", import.meta.url);
 const distributionModuleUrl = new URL("../../dist/tools.mjs", import.meta.url);
 
@@ -36,16 +43,11 @@ export function resolveBrowsersModuleUrl(): string {
 function statusRenderers(tool: BrowserToolName): PiRenderers {
   return {
     renderCall(args: unknown, theme: Readonly<StatusTheme>, context: Readonly<RenderOptions>) {
-      return new Text(renderToolCall(tool, args, context, theme), 0, 0);
+      return new Text(renderToolCall({ tool, args, state: context, theme }), 0, 0);
     },
-    renderResult(
-      result: Readonly<RenderedToolResult>,
-      options: Readonly<RenderOptions>,
-      theme: Readonly<StatusTheme>,
-      context?: Readonly<{ isError?: boolean }>,
-    ) {
+    renderResult(...[result, state, theme, context]: PiResultArgs) {
       return new Text(
-        renderToolResult(tool, result, context?.isError === true, options, theme),
+        renderToolResult({ tool, result, state, theme, isError: context?.isError === true }),
         0,
         0,
       );

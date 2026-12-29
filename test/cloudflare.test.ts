@@ -605,27 +605,30 @@ describe("cloudflare errors", () => {
     );
   }
 
-  it.each([
+  it.for([
     ["scrape", 422, "Invalid URL", "/browser-rendering/markdown"],
     ["screenshot", 400, "Bad viewport", "/browser-rendering/screenshot"],
     ["scrape", 403, "Plan limit reached", "/browser-rendering/markdown"],
-  ])("keeps the account ID out of a failed %s (HTTP %i)", async (tool, status, reason, path) => {
-    failWith(status, reason);
-    const run =
-      tool === "scrape"
-        ? browserScrape({ url: "https://example.com", provider: "cloudflare" })
-        : browserScreenshot({ url: "https://example.com", provider: "cloudflare" });
-    const error = await run.then(
-      () => undefined,
-      (failure: unknown) => failure,
-    );
+  ] as const)(
+    "keeps the account ID out of a failed %s (HTTP %i)",
+    async ([tool, status, reason, path]) => {
+      failWith(status, reason);
+      const run =
+        tool === "scrape"
+          ? browserScrape({ url: "https://example.com", provider: "cloudflare" })
+          : browserScreenshot({ url: "https://example.com", provider: "cloudflare" });
+      const error = await run.then(
+        () => undefined,
+        (failure: unknown) => failure,
+      );
 
-    const text = sanitizeLine((error as Error).message);
-    expect(text).toContain(`HTTP ${status}`);
-    expect(text).toContain(reason);
-    expect(text).toContain(path);
-    expect(text).not.toContain(accountID);
-  });
+      const text = sanitizeLine((error as Error).message);
+      expect(text).toContain(`HTTP ${status}`);
+      expect(text).toContain(reason);
+      expect(text).toContain(path);
+      expect(text).not.toContain(accountID);
+    },
+  );
 
   it("keeps the account ID out of a rate limit", async () => {
     failWith(429, "Rate limit exceeded");

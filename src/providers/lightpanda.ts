@@ -372,7 +372,7 @@ async function goto(
     return response?.status();
   } catch (error) {
     const reason = error instanceof Error ? GOTO_FAILURE.exec(error.message)?.[1] : undefined;
-    if (reason) throw new NavigationError(PROVIDER, reason, undefined, { cause: error, own: true });
+    if (reason) throw new NavigationError({ provider: PROVIDER, reason, cause: error, own: true });
     throw error;
   }
 }
@@ -478,7 +478,7 @@ function cloudFetchFailure(error: unknown): BrowserError {
       ? CLOUD_LOAD_FAILURE.exec(error.body)?.[1]
       : undefined;
   if (!reason) return normalizeError(error, PROVIDER);
-  return new NavigationError(PROVIDER, reason, undefined, { cause: error, own: true });
+  return new NavigationError({ provider: PROVIDER, reason, cause: error, own: true });
 }
 
 /**
@@ -732,7 +732,8 @@ class LightpandaProvider implements BrowserProvider {
   ): Promise<ScrapeResult> {
     if (this.target.kind !== "launch") throw new BrowserError("lightpanda fetch runs locally only");
     const report = await runFetch(this.target.executable, { url, format, options });
-    if (report.error) throw new NavigationError(PROVIDER, report.error, undefined, { own: true });
+    if (report.error)
+      throw new NavigationError({ provider: PROVIDER, reason: report.error, own: true });
     return fetchedResult(url, {
       format,
       content: report.content ?? "",
@@ -747,17 +748,20 @@ class LightpandaProvider implements BrowserProvider {
   ): Promise<ScrapeResult> {
     if (this.target.kind !== "cloud") throw new BrowserError("POST /api/fetch is cloud only");
     try {
-      const reply = await this.fetchClient.postJSON<CloudFetchReply>(
-        `${this.target.baseURL}/api/fetch`,
-        {
+      const reply = await this.fetchClient.postJSON<CloudFetchReply>({
+        url: `${this.target.baseURL}/api/fetch`,
+        body: {
           url,
           output_format: format,
           wait_event: options?.waitForNetworkIdle ? "networkIdle" : "load",
         },
-        { Authorization: `Bearer ${this.target.token}`, "Content-Type": "application/json" },
-        options?.signal,
-      );
-      if (!reply.status) throw new NavigationError(PROVIDER, "", undefined, { own: true });
+        headers: {
+          Authorization: `Bearer ${this.target.token}`,
+          "Content-Type": "application/json",
+        },
+        signal: options?.signal,
+      });
+      if (!reply.status) throw new NavigationError({ provider: PROVIDER, reason: "", own: true });
       return fetchedResult(url, { format, content: reply.data ?? "", status: reply.status });
     } catch (error) {
       throw cloudFetchFailure(error);

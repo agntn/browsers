@@ -173,11 +173,11 @@ class AnchorProvider implements BrowserProvider {
 
   async createSession(options?: CreateSessionOptions): Promise<BrowserSession> {
     try {
-      const res = await this.client.postJSON<AnchorEnvelope<AnchorCreatedSession>>(
-        `${this.baseURL}/v1/sessions`,
-        createSessionBody(options),
-        this.headers(),
-      );
+      const res = await this.client.postJSON<AnchorEnvelope<AnchorCreatedSession>>({
+        url: `${this.baseURL}/v1/sessions`,
+        body: createSessionBody(options),
+        headers: this.headers(),
+      });
       const data = res.data ?? {};
       if (!data.id) throw new BrowserError("Anchor returned a session without an ID");
 
@@ -239,7 +239,12 @@ class AnchorProvider implements BrowserProvider {
     session?: BrowserSession,
   ): Promise<ScreenshotResult> {
     try {
-      assertUrlOrSession(options.url, session, "anchor", "screenshot");
+      assertUrlOrSession({
+        url: options.url,
+        session,
+        provider: "anchor",
+        operation: "screenshot",
+      });
       assertNoSelector(options.selector, "anchor");
       assertNoWaitFor(options.waitFor, "anchor");
       const body: Record<string, unknown> = { capture_full_height: options.fullPage ?? true };
@@ -247,11 +252,11 @@ class AnchorProvider implements BrowserProvider {
       if (options.quality !== undefined) body.image_quality = options.quality;
 
       const query = session ? `?sessionId=${encodeURIComponent(session.id)}` : "";
-      const res = await this.client.postResponse(
-        `${this.baseURL}/v1/tools/screenshot${query}`,
+      const res = await this.client.postResponse({
+        url: `${this.baseURL}/v1/tools/screenshot${query}`,
         body,
-        this.headers(),
-      );
+        headers: this.headers(),
+      });
       const image = Buffer.from(await res.arrayBuffer());
       const mimeType = imageMimeType(image, res.headers.get("content-type") ?? "");
 

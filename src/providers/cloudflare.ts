@@ -296,14 +296,19 @@ function redactAccount(error: unknown, accountId: string): BrowserError {
   if (error instanceof RateLimitError && error.url.includes(account)) {
     const url = error.url.replace(account, "/accounts/[account]/");
     const body = error.body.replaceAll(accountId, "[account]");
-    return new RateLimitError(error.retryAfter, url, body, error.provider);
+    return new RateLimitError({
+      retryAfter: error.retryAfter,
+      url,
+      body,
+      provider: error.provider,
+    });
   }
   if (error instanceof TimeoutError && error.url.includes(account)) {
     return new TimeoutError(error.timeout, error.url.replace(account, "/accounts/[account]/"));
   }
   if (error instanceof TransportError && error.url.includes(account)) {
     const url = error.url.replace(account, "/accounts/[account]/");
-    return new TransportError(url, error.reason, error.code, { cause: error.cause });
+    return new TransportError({ url, reason: error.reason, code: error.code, cause: error.cause });
   }
   return normalizeError(error, "cloudflare");
 }
@@ -439,7 +444,11 @@ class CloudflareProvider implements BrowserProvider {
       const res = await this.request({
         url: this.browserEndpoint("/devtools/browser", params),
         send: (url, headers) =>
-          this.client.postJSON<CfEnvelope<CfSessionResult> | CfSessionResult>(url, {}, headers),
+          this.client.postJSON<CfEnvelope<CfSessionResult> | CfSessionResult>({
+            url,
+            body: {},
+            headers,
+          }),
       });
       const result = this.unwrap(res);
 
@@ -559,12 +568,12 @@ class CloudflareProvider implements BrowserProvider {
     const res = await this.request({
       url: this.browserEndpoint("/snapshot"),
       send: (target, headers) =>
-        this.client.postJSON<CfPageResponse<CfSnapshotResult>>(
-          target,
-          { ...body, formats },
+        this.client.postJSON<CfPageResponse<CfSnapshotResult>>({
+          url: target,
+          body: { ...body, formats },
           headers,
           signal,
-        ),
+        }),
     });
     return { outputs: this.unwrap(res), meta: res.meta };
   }
@@ -611,12 +620,12 @@ class CloudflareProvider implements BrowserProvider {
     const res = await this.request({
       url: this.browserEndpoint(`/${format}`),
       send: (target, headers) =>
-        this.client.postJSON<CfPageResponse<CfContentResult | string | string[]>>(
-          target,
+        this.client.postJSON<CfPageResponse<CfContentResult | string | string[]>>({
+          url: target,
           body,
           headers,
           signal,
-        ),
+        }),
     });
     const result = this.unwrap(res);
     const output = typeof result === "string" || Array.isArray(result) ? result : result.content;
@@ -636,7 +645,7 @@ class CloudflareProvider implements BrowserProvider {
   ): Promise<CfRender> {
     const res = await this.request({
       url: this.browserEndpoint("/screenshot"),
-      send: (target, headers) => this.client.postResponse(target, body, headers, signal),
+      send: (target, headers) => this.client.postResponse({ url: target, body, headers, signal }),
     });
     const { data } = await this.readScreenshot(res, "png");
     return { outputs: { screenshot: data.replace(/^data:[^,]*,/, "") } };
@@ -673,12 +682,17 @@ class CloudflareProvider implements BrowserProvider {
     session?: BrowserSession,
   ): Promise<ScreenshotResult> {
     try {
-      assertUrlOrSession(options.url, session, "cloudflare", "screenshot");
+      assertUrlOrSession({
+        url: options.url,
+        session,
+        provider: "cloudflare",
+        operation: "screenshot",
+      });
 
       const body = createScreenshotBody(options, session);
       const res = await this.request({
         url: this.browserEndpoint("/screenshot"),
-        send: (url, headers) => this.client.postResponse(url, body, headers),
+        send: (url, headers) => this.client.postResponse({ url, body, headers }),
       });
       return await this.readScreenshot(res, options.format ?? "png");
     } catch (error) {
@@ -728,7 +742,7 @@ class CloudflareProvider implements BrowserProvider {
         await this.request({
           url: this.browserEndpoint("/crawl"),
           send: (target, headers) =>
-            this.client.postJSON<CfEnvelope<string>>(target, body, headers),
+            this.client.postJSON<CfEnvelope<string>>({ url: target, body, headers }),
         }),
       );
       return await this.finishCrawl(jobId, options).catch(async (error: unknown) => {
@@ -833,7 +847,7 @@ class CloudflareProvider implements BrowserProvider {
       const body = createPdfBody(url, options);
       const res = await this.request({
         url: this.browserEndpoint("/pdf"),
-        send: (target, headers) => this.client.postResponse(target, body, headers),
+        send: (target, headers) => this.client.postResponse({ url: target, body, headers }),
       });
 
       const contentType = res.headers.get("content-type") ?? "";
@@ -863,7 +877,12 @@ class CloudflareProvider implements BrowserProvider {
       const res = await this.request({
         url: this.browserEndpoint("/links"),
         send: (target, headers) =>
-          this.client.postJSON<CfEnvelope<string[]>>(target, { url }, headers, signal),
+          this.client.postJSON<CfEnvelope<string[]>>({
+            url: target,
+            body: { url },
+            headers,
+            signal,
+          }),
       });
       const result = this.unwrap(res);
       const rawLinks = Array.isArray(result) ? result : [];
@@ -889,7 +908,7 @@ class CloudflareProvider implements BrowserProvider {
       const res = await this.request({
         url: this.browserEndpoint("/accessibilityTree"),
         send: (target, headers) =>
-          this.client.postJSON<CfAccessibilityTreeResponse>(target, body, headers, signal),
+          this.client.postJSON<CfAccessibilityTreeResponse>({ url: target, body, headers, signal }),
       });
       return {
         url,
@@ -917,7 +936,12 @@ class CloudflareProvider implements BrowserProvider {
       const res = await this.request({
         url: this.browserEndpoint("/json"),
         send: (target, headers) =>
-          this.client.postJSON<CfEnvelope<Record<string, unknown>>>(target, body, headers, signal),
+          this.client.postJSON<CfEnvelope<Record<string, unknown>>>({
+            url: target,
+            body,
+            headers,
+            signal,
+          }),
       });
       const result = this.unwrap(res);
       return {

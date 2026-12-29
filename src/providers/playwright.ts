@@ -300,9 +300,15 @@ async function scrapePage(page: Page, url: string, options?: ScrapeOptions): Pro
 
 async function renderPdf(
   page: Page,
-  url: string,
-  options: PdfOptions | undefined,
-  hasSession: boolean,
+  {
+    url,
+    options,
+    hasSession,
+  }: Readonly<{
+    url: string;
+    options: PdfOptions | undefined;
+    hasSession: boolean;
+  }>,
 ): Promise<PdfResult> {
   if (!hasSession || url !== page.url()) {
     await goto(page, url, { waitUntil: "networkidle" });
@@ -368,9 +374,15 @@ function resolveCrawlSettings(options?: CrawlOptions): CrawlSettings {
 
 async function crawlPage(
   page: Page,
-  url: string,
-  baseHostname: string,
-  options?: CrawlOptions,
+  {
+    url,
+    baseHostname,
+    options,
+  }: Readonly<{
+    url: string;
+    baseHostname: string;
+    options: CrawlOptions | undefined;
+  }>,
 ): Promise<CrawlResult> {
   const { maxPages, maxDepth, sameDomain, signal } = resolveCrawlSettings(options);
   const visited = new Set<string>();
@@ -547,7 +559,12 @@ class PlaywrightProvider implements BrowserProvider {
       );
     }
 
-    assertUrlOrSession(options.url, session, "playwright", "screenshot");
+    assertUrlOrSession({
+      url: options.url,
+      session,
+      provider: "playwright",
+      operation: "screenshot",
+    });
     try {
       const page = this.getPage(session);
       await prepareShot(page, options);
@@ -598,7 +615,7 @@ class PlaywrightProvider implements BrowserProvider {
   async pdf(url: string, options?: PdfOptions, session?: BrowserSession): Promise<PdfResult> {
     assertUrl(url);
     return this.withPage({ session }, (page) =>
-      renderPdf(page, url, options, session !== undefined),
+      renderPdf(page, { url, options, hasSession: session !== undefined }),
     );
   }
 
@@ -615,7 +632,7 @@ class PlaywrightProvider implements BrowserProvider {
     assertUrl(url);
     const baseHostname = new URL(url).hostname;
     return this.withPage({ session, signal: options?.signal }, (page) =>
-      crawlPage(page, url, baseHostname, options),
+      crawlPage(page, { url, baseHostname, options }),
     );
   }
 

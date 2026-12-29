@@ -24,16 +24,6 @@ const browserToolsMock = vi.hoisted(() => ({
 
 vi.mock("../src/tool-operations", () => browserToolsMock);
 
-type ExecutableTool = {
-  execute: (
-    toolCallId: string,
-    params: Record<string, unknown>,
-    signal: AbortSignal | undefined,
-    onUpdate: undefined,
-    context: ExtensionToolContext,
-  ) => Promise<AgentToolResult<unknown>>;
-};
-
 async function registerTools(): Promise<Map<string, ToolDefinition>> {
   const tools = new Map<string, ToolDefinition>();
   const api = {
@@ -43,12 +33,6 @@ async function registerTools(): Promise<Map<string, ToolDefinition>> {
   };
   await browsersExtension(api as unknown as ExtensionAPI);
   return tools;
-}
-
-function requireTool(tools: Readonly<Map<string, ToolDefinition>>, name: string): ExecutableTool {
-  const tool = tools.get(name);
-  if (!tool) throw new Error(`Tool not registered: ${name}`);
-  return tool as ExecutableTool;
 }
 
 interface Renderable {
@@ -86,13 +70,9 @@ async function executeTool(
   name: string,
   params: Record<string, unknown>,
 ): Promise<AgentToolResult<unknown>> {
-  return requireTool(tools, name).execute(
-    "test",
-    params,
-    hostSignal,
-    undefined,
-    {} as ExtensionToolContext,
-  );
+  const tool = tools.get(name);
+  if (!tool) throw new Error(`Tool not registered: ${name}`);
+  return tool.execute("test", params, hostSignal, undefined, {} as ExtensionToolContext);
 }
 
 describe("browsers Pi extension", () => {
@@ -161,6 +141,12 @@ describe("browsers Pi extension", () => {
 
     expect(renderComponent(call)).toBe("◌ 🔗 Browser Links https://example.test");
     expect(renderComponent(result)).toBe("✗ Link extraction failed (failed)");
+    const partial: unknown = Reflect.apply(tool.renderResult, tool, [
+      { content: [{ type: "text", text: "Reading links\nMore details" }] },
+      { expanded: false, isPartial: true },
+      plainTheme,
+    ]);
+    expect(renderComponent(partial)).toBe("◌ Reading links");
   });
 
   it("delegates scraping to the shared executor without duplicating content", async () => {

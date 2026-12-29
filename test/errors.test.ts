@@ -16,6 +16,7 @@ import {
   NoProviderAvailableError,
   EmptyUrlError,
   ScrapeNotSupportedError,
+  NavigationError,
   TransportError,
   parseRetryAfter,
   DEFAULT_RETRY_AFTER,
@@ -61,8 +62,46 @@ describe("error classes", () => {
     expect(err.provider).toBe("steel");
   });
 
+  it("keeps the browser's verdict separate from the site's status", () => {
+    const cause = new Error("connection reset");
+    const error = new NavigationError({
+      provider: "lightpanda",
+      reason: "connection reset",
+      statusCode: 502,
+      cause,
+      own: true,
+    });
+    expect(error.message).toBe("Lightpanda couldn't load the page: connection reset");
+    expect(error.statusCode).toBe(502);
+    expect(error.cause).toBe(cause);
+  });
+
+  it("keeps the system error behind a transport failure", () => {
+    const cause = new Error("connection refused");
+    const error = new TransportError({
+      url: "https://example.com",
+      reason: cause.message,
+      code: "ECONNREFUSED",
+      cause,
+    });
+    expect(error.message).toBe(
+      "No response from https://example.com: connection refused (ECONNREFUSED)",
+    );
+    expect(error.cause).toBe(cause);
+  });
+
+  it.each([
+    [RateLimitError, [30], "retryAfter"],
+    [TransportError, ["https://example.com", "timeout"], "url"],
+    [NavigationError, ["steel", "HTTP ERROR 500"], "provider"],
+  ] as const)("rejects positional arguments to %s", (ErrorClass, args, field) => {
+    expect(() => {
+      Reflect.construct(ErrorClass, args);
+    }).toThrow(`Use new ${ErrorClass.name}({ ${field}`);
+  });
+
   it("RateLimitError", () => {
-    const err = new RateLimitError(30);
+    const err = new RateLimitError({ retryAfter: 30 });
     expect(err.name).toBe("RateLimitError");
     expect(err.retryAfter).toBe(30);
     expect(err.message).toContain("30");
@@ -187,8 +226,8 @@ describe("normalizeError", () => {
 });
 
 describe("HTTPError reason", () => {
-  // Provider bodies as they came back on 2026-09-23, then two other common shapes.
-  it.each([
+  /** Provider replies from 2026-09-23, plus two common shapes. */
+  it.for([
     [
       "steel",
       422,
@@ -206,7 +245,7 @@ describe("HTTPError reason", () => {
     ["browserless", 500, "Internal Server Error\n", "Internal Server Error"],
     ["fastapi", 404, '{"detail":"Not Found"}', "Not Found"],
     ["plain list", 400, '{"errors":["url is required"]}', "url is required"],
-  ])("carries the %s reason", (_provider, statusCode, body, reason) => {
+  ] as const)("carries the %s reason", ([, statusCode, body, reason]) => {
     const error = new HTTPError(statusCode, "https://api.example.com/v1", body);
     expect(error.message).toBe(`HTTP ${statusCode} from https://api.example.com/v1: ${reason}`);
     expect(error.body).toBe(body);
@@ -240,7 +279,7 @@ describe("HTTPError reason", () => {
     const expected = "bad keyclick link red bold next para exe end";
 
     expect(new HTTPError(401, "", body).message).toBe(`HTTP 401: ${expected}`);
-    expect(new RateLimitError(30, "", body).message).toBe(
+    expect(new RateLimitError({ retryAfter: 30, body }).message).toBe(
       `Rate limited, retry after 30s: ${expected}`,
     );
     expect(normalizeError(new HTTPError(401, "", body), "steel").message).toBe(
@@ -259,7 +298,7 @@ describe("HTTPError reason", () => {
 describe("RateLimitError reason", () => {
   it("keeps the URL and the provider's reason", () => {
     const body = '{"message":"Daily unit quota exhausted"}';
-    const error = new RateLimitError(120, "https://api.example.com/v1", body);
+    const error = new RateLimitError({ retryAfter: 120, url: "https://api.example.com/v1", body });
     expect(error.message).toBe(
       "Rate limited by https://api.example.com/v1, retry after 120s: Daily unit quota exhausted",
     );
@@ -299,8 +338,8 @@ describe("Client errors", () => {
   const client = new Client({ maxRetries: 0 });
 
   it.each([
-    ["postText", (url: string) => client.postText(url, {})],
-    ["postRaw", (url: string) => client.postRaw(url, {})],
+    ["postText", (url: string) => client.postText({ url, body: {} })],
+    ["postRaw", (url: string) => client.postRaw({ url, body: {} })],
     ["getRaw", (url: string) => client.getRaw(url)],
     ["deleteJSON", (url: string) => client.deleteJSON(url)],
   ])("reads the reason of a 429 from %s", async (_method, request) => {
@@ -311,7 +350,7 @@ describe("Client errors", () => {
   });
 
   it("reads the reason of a failed binary request", async () => {
-    await expect(client.postRaw(`${origin}/broken`, {})).rejects.toMatchObject({
+    await expect(client.postRaw({ url: `${origin}/broken`, body: {} })).rejects.toMatchObject({
       name: "HTTPError",
       message: `HTTP 500 from ${origin}/broken: Too many concurrent sessions`,
       body: '{"errors":[{"message":"Too many concurrent sessions"}]}',

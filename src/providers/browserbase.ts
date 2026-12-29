@@ -119,11 +119,11 @@ class BrowserbaseProvider implements BrowserProvider {
 
   async createSession(options?: CreateSessionOptions): Promise<BrowserSession> {
     try {
-      const res = await this.client.postJSON<BrowserbaseSessionResponse>(
-        `${this.baseURL}/v1/sessions`,
-        createSessionBody(options),
-        this.headers(),
-      );
+      const res = await this.client.postJSON<BrowserbaseSessionResponse>({
+        url: `${this.baseURL}/v1/sessions`,
+        body: createSessionBody(options),
+        headers: this.headers(),
+      });
 
       return {
         id: res.id,
@@ -177,23 +177,23 @@ class BrowserbaseProvider implements BrowserProvider {
    */
   async releaseSession(sessionId: string): Promise<void> {
     try {
-      await this.client.postJSON(
-        `${this.baseURL}/v1/sessions/${sessionId}`,
-        { status: "REQUEST_RELEASE" },
-        this.headers(),
-      );
+      await this.client.postJSON({
+        url: `${this.baseURL}/v1/sessions/${sessionId}`,
+        body: { status: "REQUEST_RELEASE" },
+        headers: this.headers(),
+      });
     } catch (error) {
       throw normalizeError(error, "browserbase");
     }
   }
 
   private fetchPage(url: string, fetch: Readonly<PageFetch>): Promise<BrowserbaseFetchResponse> {
-    return this.client.postJSON<BrowserbaseFetchResponse>(
-      `${this.baseURL}/v1/fetch`,
-      { url, format: fetch.format },
-      this.headers(),
-      fetch.signal,
-    );
+    return this.client.postJSON<BrowserbaseFetchResponse>({
+      url: `${this.baseURL}/v1/fetch`,
+      body: { url, format: fetch.format },
+      headers: this.headers(),
+      signal: fetch.signal,
+    });
   }
 
   /**

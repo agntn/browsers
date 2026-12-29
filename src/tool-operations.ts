@@ -511,12 +511,10 @@ function screenshotImage(
   result: Readonly<ScreenshotResult>,
   provider: string,
 ): { data: string; mimeType: string; bytes: Buffer } {
-  const { bytes, mimeType: declared } = decodeProviderFile(
-    result.data,
+  const { bytes, mimeType: declared } = decodeProviderFile(result.data, {
     provider,
-    "screenshot",
-    "image data",
-  );
+    file: "screenshot",
+  });
   const mimeType = imageMimeType(bytes, declared || result.mimeType);
   return { data: bytes.toString("base64"), mimeType, bytes };
 }
@@ -525,23 +523,21 @@ function screenshotImage(
  * Decodes a file a provider returned as a data URL or bare base64.
  *
  * @param data - Data URL or base64 payload.
- * @param provider - Provider name for error messages.
- * @param file - What the file is, for error messages.
- * @param contents - What the payload should hold, for error messages.
+ * @param source - Provider and file type to name in error messages.
  * @returns {{ data: string; bytes: Buffer; mimeType?: string }} The base64 payload, its bytes, and the MIME type the data URL declared.
  */
 function decodeProviderFile(
   data: string,
-  provider: string,
-  file: string,
-  contents: string,
+  source: Readonly<{ provider: string; file: "screenshot" | "PDF" }>,
 ): { data: string; bytes: Buffer; mimeType?: string } {
+  const { provider, file } = source;
   const header = /^data:([^;,]*)(?:;[^,]*)?,/.exec(data);
   const payload = (header ? data.slice(header[0].length) : data).replaceAll(/\s/g, "");
   if (payload.length === 0) {
     throw new BrowserError(`${provider} returned an empty ${file}`);
   }
   if (!BASE64.test(payload)) {
+    const contents = file === "PDF" ? "PDF data" : "image data";
     throw new BrowserError(`${provider} returned a ${file} that is not base64 ${contents}`);
   }
   return {
@@ -689,7 +685,7 @@ export async function browserPdf(
   beforeWrite(options);
   const result = await provider.pdf(params.url);
   beforeWrite(options);
-  const { data, bytes } = decodeProviderFile(result.data, name, "PDF", "PDF data");
+  const { data, bytes } = decodeProviderFile(result.data, { provider: name, file: "PDF" });
   if (!bytes.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
     throw new BrowserError(`${name} returned a PDF that does not start with %PDF-`);
   }

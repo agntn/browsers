@@ -391,7 +391,8 @@ export class WebMcpPage {
     const navigated = (await page.command("Page.navigate", { url: target.url })) as {
       readonly errorText?: string;
     };
-    if (navigated.errorText) throw new NavigationError(target.provider, navigated.errorText);
+    if (navigated.errorText)
+      throw new NavigationError({ provider: target.provider, reason: navigated.errorText });
     return page;
   }
 

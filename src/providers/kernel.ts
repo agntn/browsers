@@ -125,7 +125,11 @@ function rejectMissedWait(missed: boolean | undefined, selector: string | undefi
 function rejectProxyFailure(serverError: ServerError | undefined): void {
   if (!serverError || !PROXY_FAILURE.test(serverError.text)) return;
   const lines = serverError.text.split("\n").filter((line) => line.trim());
-  throw new NavigationError("kernel", responseReason(lines.join(": ")) ?? "", serverError.status);
+  throw new NavigationError({
+    provider: "kernel",
+    reason: responseReason(lines.join(": ")) ?? "",
+    statusCode: serverError.status,
+  });
 }
 
 class KernelProvider implements BrowserProvider {
@@ -178,11 +182,11 @@ class KernelProvider implements BrowserProvider {
 
   async createSession(options?: CreateSessionOptions): Promise<BrowserSession> {
     try {
-      const res = await this.client.postJSON<KernelSessionResponse>(
-        `${this.baseURL}/browsers`,
-        createSessionBody(options),
-        this.headers(),
-      );
+      const res = await this.client.postJSON<KernelSessionResponse>({
+        url: `${this.baseURL}/browsers`,
+        body: createSessionBody(options),
+        headers: this.headers(),
+      });
 
       return mapSession(res);
     } catch (error) {
@@ -254,14 +258,19 @@ class KernelProvider implements BrowserProvider {
   ): Promise<ScreenshotResult> {
     try {
       assertSessionId(session?.id, "kernel", "screenshot");
-      assertUrlOrSession(options.url, session, "kernel", "screenshot");
+      assertUrlOrSession({
+        url: options.url,
+        session,
+        provider: "kernel",
+        operation: "screenshot",
+      });
       assertNoSelector(options.selector, "kernel");
       assertNoWaitFor(options.waitFor, "kernel");
-      const png = await this.client.postRaw(
-        `${this.baseURL}/browsers/${session.id}/computer/screenshot`,
-        {},
-        { ...this.headers(), Accept: "image/png" },
-      );
+      const png = await this.client.postRaw({
+        url: `${this.baseURL}/browsers/${session.id}/computer/screenshot`,
+        body: {},
+        headers: { ...this.headers(), Accept: "image/png" },
+      });
 
       return {
         data: `data:image/png;base64,${Buffer.from(png).toString("base64")}`,
@@ -304,12 +313,12 @@ class KernelProvider implements BrowserProvider {
         error?: string;
         stdout?: string;
         stderr?: string;
-      }>(
-        `${this.baseURL}/browsers/${session.id}/playwright/execute`,
-        { code: execution.code },
-        this.headers(),
-        execution.signal,
-      );
+      }>({
+        url: `${this.baseURL}/browsers/${session.id}/playwright/execute`,
+        body: { code: execution.code },
+        headers: this.headers(),
+        signal: execution.signal,
+      });
       if (!res.success) throw new BrowserError(res.error ?? "Kernel Playwright execution failed");
       const logs = [res.stdout, res.stderr].filter((line): line is string => Boolean(line));
       return logs.length > 0 ? { value: res.result, logs } : { value: res.result };

@@ -179,6 +179,12 @@ That's most of it, really. `create("steel")` if you have `STEEL_API_KEY`. `resol
 
 `create()` is async because that first call is where the provider module gets imported. Importing the package loads no provider and no HTTP client, `providers()` and `has()` answer from a manifest, and `@agntn/browsers/providers/steel` gives you one provider's `factory` directly.
 
+Cancelling a POST? Use `client.postJSON({ url, body, signal })`. No `undefined` to save a seat for `headers`.
+
+`postText`, `postRaw` and `postResponse` take the same object. Checking the target? Use `assertUrlOrSession({ provider, operation, url, session })`.
+
+Constructing errors? Use `new RateLimitError({ retryAfter, url, body, provider })`, `new TransportError({ url, reason, code, cause })` or `new NavigationError({ provider, reason, statusCode, cause, own })`.
+
 ## 🗺️ Providers
 
 | Provider         | Auth                                                   | Capabilities                                                                                                                                      |

@@ -266,11 +266,11 @@ class HyperbrowserProvider implements BrowserProvider {
 
   async createSession(options?: CreateSessionOptions): Promise<BrowserSession> {
     try {
-      const res = await this.client.postJSON<HyperbrowserSessionResponse>(
-        `${this.baseURL}/api/session`,
-        createSessionBody(options),
-        this.headers(),
-      );
+      const res = await this.client.postJSON<HyperbrowserSessionResponse>({
+        url: `${this.baseURL}/api/session`,
+        body: createSessionBody(options),
+        headers: this.headers(),
+      });
 
       return mapSession(res);
     } catch (error) {
@@ -324,12 +324,12 @@ class HyperbrowserProvider implements BrowserProvider {
         outputs: { formats: ["markdown"] },
       };
 
-      const res = await this.client.postJSON<HyperbrowserFetchResponse>(
-        `${this.baseURL}/api/web/fetch`,
+      const res = await this.client.postJSON<HyperbrowserFetchResponse>({
+        url: `${this.baseURL}/api/web/fetch`,
         body,
-        this.headers(),
-        options?.signal,
-      );
+        headers: this.headers(),
+        signal: options?.signal,
+      });
       assertFetched(res);
 
       const data = res.data as Record<string, unknown> | undefined;
@@ -353,11 +353,11 @@ class HyperbrowserProvider implements BrowserProvider {
     _session?: BrowserSession,
   ): Promise<ScreenshotResult> {
     try {
-      const res = await this.client.postJSON<HyperbrowserFetchResponse>(
-        `${this.baseURL}/api/web/fetch`,
-        createScreenshotBody(options),
-        this.headers(),
-      );
+      const res = await this.client.postJSON<HyperbrowserFetchResponse>({
+        url: `${this.baseURL}/api/web/fetch`,
+        body: createScreenshotBody(options),
+        headers: this.headers(),
+      });
       const location = res.data?.screenshot;
       if (!location) {
         throw new BrowserError(
@@ -395,12 +395,12 @@ class HyperbrowserProvider implements BrowserProvider {
   ): Promise<CrawlResult> {
     assertUrl(url);
     try {
-      const { jobId } = await this.client.postJSON<{ jobId: string }>(
-        `${this.baseURL}/api/web/crawl`,
-        createCrawlBody(url, options),
-        this.headers(),
-        options?.signal,
-      );
+      const { jobId } = await this.client.postJSON<{ jobId: string }>({
+        url: `${this.baseURL}/api/web/crawl`,
+        body: createCrawlBody(url, options),
+        headers: this.headers(),
+        signal: options?.signal,
+      });
       return await this.finishCrawl(jobId, options);
     } catch (error) {
       throw normalizeError(error, "hyperbrowser");
@@ -481,12 +481,12 @@ class HyperbrowserProvider implements BrowserProvider {
 
   async search(query: string, options?: WebSearchOptions): Promise<WebSearchResult[]> {
     try {
-      const res = await this.client.postJSON<Record<string, unknown>>(
-        `${this.baseURL}/api/web/search`,
-        createSearchBody(query, options),
-        this.headers(),
-        options?.signal,
-      );
+      const res = await this.client.postJSON<Record<string, unknown>>({
+        url: `${this.baseURL}/api/web/search`,
+        body: createSearchBody(query, options),
+        headers: this.headers(),
+        signal: options?.signal,
+      });
 
       const data = res.data as Record<string, unknown> | undefined;
       const results = (data?.results ?? res.results ?? []) as Array<Record<string, unknown>>;
@@ -512,12 +512,12 @@ class HyperbrowserProvider implements BrowserProvider {
       if (options?.schema) body.schema = options.schema;
       if (options?.prompt) body.prompt = options.prompt;
 
-      const { jobId } = await this.client.postJSON<{ jobId: string }>(
-        `${this.baseURL}/api/extract`,
+      const { jobId } = await this.client.postJSON<{ jobId: string }>({
+        url: `${this.baseURL}/api/extract`,
         body,
-        this.headers(),
+        headers: this.headers(),
         signal,
-      );
+      });
       const job = await waitForJob(
         () =>
           this.client.getJSON<HyperbrowserExtractJob>(

@@ -2,15 +2,7 @@ import oxfmt from "@agntn/ox/oxfmt";
 import oxlint from "@agntn/ox/oxlint";
 import { defineConfig } from "vite-plus";
 
-const readonlyRule = oxlint.rules?.["typescript/prefer-readonly-parameter-types"];
-if (
-  !Array.isArray(readonlyRule) ||
-  readonlyRule[1] === null ||
-  typeof readonlyRule[1] !== "object"
-) {
-  throw new TypeError("@agntn/ox must configure prefer-readonly-parameter-types with options");
-}
-const sharedReadonlyOptions = readonlyRule[1];
+const [severity, options] = oxlint.rules["typescript/prefer-readonly-parameter-types"];
 
 export default defineConfig({
   test: {
@@ -24,12 +16,12 @@ export default defineConfig({
     rules: {
       ...oxlint.rules,
       "typescript/prefer-readonly-parameter-types": [
-        "error",
+        severity,
         {
-          ...sharedReadonlyOptions,
+          ...options,
           allow: [
-            ...(sharedReadonlyOptions.allow ?? []),
-            { from: "lib", name: ["AbortSignal", "ErrorOptions", "Headers", "Response"] },
+            ...options.allow,
+            { from: "lib", name: "ErrorOptions" },
             {
               from: "file",
               name: [
